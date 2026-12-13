@@ -221,6 +221,11 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		check("한 장짜리는 그대로", !b3.querySelector(".hydra"));
 		check("설정 예시는 그대로", !ex.querySelector(".hydra"));
 		check("키메라 표시", b1.querySelector(".hydra")?.classList.contains("is-chimaera"));
+		// 사진만 든 말풍선 바탕 지우기가 키메라의 내 말풍선 색(.chimaera-msg.is-mine .chimaera-bubble, 클래스 3개)보다 앞서는지
+		const css: string = require("fs").readFileSync(require("path").join(__dirname, "..", "styles.css"), "utf8");
+		const rule = /([^{}]*\.is-hydra-only)\s*\{[^}]*background:\s*transparent/.exec(css);
+		const classes = (rule?.[1].trim().match(/\.[\w-]+/g) ?? []).length;
+		check("사진만 든 말풍선 바탕 지우기가 내 말풍선 색보다 셈", classes >= 4, rule?.[1]);
 	}
 
 	console.log("화면에 붙을 때 찾기");
