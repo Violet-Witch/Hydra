@@ -30,25 +30,53 @@ function picture(parent: HTMLElement, p: Photo, cls: string): HTMLElement {
 	return box;
 }
 
-/** 좌우로 밀면 넘김, 그냥 누르면 tap. 밀었을 때는 tap을 안 부름 */
-function swipe(target: HTMLElement, move: (delta: number) => void, tap?: () => void) {
+/** 누른 채로 이만큼 있으면 길게 누르기 (키메라 말풍선 메뉴)라 누르기로 안 봄 */
+const TAP_MS = 500;
+/** 손가락이 이만큼 안 움직였으면 누르기 */
+const TAP_PX = 10;
+/** 떼자마자 연 뒤 따라오는 click은 무시 */
+const GHOST_MS = 700;
+
+/** 좌우로 밀면 move, 그냥 누르면 tap (부르기 직전에 tapped). 밀었거나 길게 눌렀을 때는 tap을 안 부름 */
+function swipe(target: HTMLElement, move: ((delta: number) => void) | null, tap?: () => void, tapped?: () => void) {
 	let x = 0;
 	let y = 0;
+	let at = 0;
 	let down = false;
 	target.addEventListener("pointerdown", (e) => {
+		if (e.button !== undefined && e.button !== 0) return;
 		down = true;
 		x = e.clientX;
 		y = e.clientY;
+		at = Date.now();
 	});
 	target.addEventListener("pointerup", (e) => {
 		if (!down) return;
 		down = false;
 		const dx = e.clientX - x;
 		const dy = e.clientY - y;
-		if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) move(dx < 0 ? 1 : -1);
-		else if (Math.abs(dx) < 8 && Math.abs(dy) < 8) tap?.();
+		if (move && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) move(dx < 0 ? 1 : -1);
+		else if (tap && Math.abs(dx) < TAP_PX && Math.abs(dy) < TAP_PX && Date.now() - at < TAP_MS) {
+			tapped?.();
+			tap();
+		}
 	});
 	target.addEventListener("pointercancel", () => (down = false));
+}
+
+/**
+ * 누르면 fn. 손가락·마우스는 떼는 순간 바로 부름 (모바일에서 click이 안 오는 경우가 있어서).
+ * 키보드(Enter·스페이스)는 click으로 옴. 한 번 누름에 한 번만
+ */
+function onTap(target: HTMLElement, fn: () => void) {
+	let last = 0;
+	swipe(target, null, fn, () => (last = Date.now()));
+	target.addEventListener("click", (e) => {
+		e.preventDefault();
+		e.stopPropagation();
+		if (Date.now() - last < GHOST_MS) return;
+		fn();
+	});
 }
 
 /** 화살표 단추 (글자 대신 선 그림) */
@@ -78,11 +106,7 @@ export function renderCollage(photos: Photo[], max: number, open: (i: number) =>
 			picture(cell, photos[at], "hydra-thumb");
 			const last = at === rows.reduce((a, b) => a + b, 0) - 1;
 			if (last && more > 0) el(cell, "span", "hydra-more", `+${more}`);
-			cell.addEventListener("click", (e) => {
-				e.preventDefault();
-				e.stopPropagation();
-				open(at);
-			});
+			onTap(cell, () => open(at));
 		}
 	}
 	return root;
@@ -138,6 +162,7 @@ export class Viewer extends Modal {
 	private count!: HTMLElement;
 	private prev!: HTMLButtonElement;
 	private next!: HTMLButtonElement;
+	private openedAt = 0;
 
 	constructor(app: App, private photos: Photo[], index: number) {
 		super(app);
@@ -145,7 +170,15 @@ export class Viewer extends Modal {
 	}
 
 	onOpen() {
+		this.openedAt = Date.now();
 		this.containerEl.addClass("hydra-viewer-container");
+		// 모바일: 사진을 눌러 떼는 순간 창이 열리고, 같은 자리에 따라오는 click이 창 바깥을 누른 것으로 여겨져 바로 닫히지 않게
+		this.containerEl.addEventListener("click", (e) => {
+			if (Date.now() - this.openedAt < GHOST_MS) {
+				e.preventDefault();
+				e.stopPropagation();
+			}
+		}, true);
 		this.modalEl.addClass("hydra-viewer");
 		const body = this.contentEl;
 		body.empty();
@@ -157,7 +190,7 @@ export class Viewer extends Modal {
 		this.next.addEventListener("click", () => this.go(1));
 		// 사진 바깥 빈 곳을 누르면 닫음
 		this.stage.addEventListener("click", (e) => {
-			if (e.target === this.stage) this.close();
+			if (e.target === this.stage && Date.now() - this.openedAt >= GHOST_MS) this.close();
 		});
 		swipe(this.stage, (d) => this.go(d));
 		this.scope.register([], "ArrowLeft", () => {

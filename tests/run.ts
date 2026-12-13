@@ -135,6 +135,65 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		check("한 장이면 숫자·화살표 숨김", one.contentEl.querySelector(".hydra-viewer-count")?.textContent === "" && one.contentEl.querySelector(".hydra-viewer-arrow.is-hidden"));
 	}
 
+	console.log("모바일 누르기");
+	{
+		const realNow = Date.now;
+		let now = 1_000_000;
+		Date.now = () => now;
+		const ptr = (e: any, type: string, x = 10, y = 10) => {
+			const ev: any = new (page.window as any).Event(type, { bubbles: true });
+			Object.defineProperty(ev, "clientX", { value: x });
+			Object.defineProperty(ev, "clientY", { value: y });
+			Object.defineProperty(ev, "button", { value: 0 });
+			e.dispatchEvent(ev);
+		};
+		const tap = (e: any, x = 10, y = 10, ms = 80) => { ptr(e, "pointerdown"); now += ms; ptr(e, "pointerup", x, y); };
+		let opens: number[] = [];
+		const c = C.renderCollage(pics(3), 4, (i) => opens.push(i));
+		const cell = c.querySelectorAll(".hydra-cell")[2];
+		tap(cell);
+		check("콜라주: 손가락을 떼면 click을 기다리지 않고 바로 열림", JSON.stringify(opens) === "[2]", opens);
+		now += 50;
+		click(cell);
+		check("뒤따라온 click으로 두 번 열리지 않음", opens.length === 1, opens);
+		now += 1000;
+		click(cell);
+		check("키보드처럼 click만 와도 열림", opens.length === 2, opens);
+		opens = [];
+		now += 1000;
+		tap(cell, 10, 60);
+		check("스크롤하려고 끌면 안 열림", opens.length === 0);
+		tap(cell, 10, 10, 700);
+		check("길게 누르면 (키메라 말풍선 메뉴) 안 열림", opens.length === 0);
+		ptr(cell, "pointerdown");
+		ptr(cell, "pointercancel");
+		ptr(cell, "pointerup");
+		check("화면이 터치를 가져가면 안 열림", opens.length === 0);
+
+		let single = -1;
+		const sv = C.renderSingle(pics(3), (i) => (single = i));
+		const stage = sv.querySelector(".hydra-stage");
+		tap(stage, 10, 10);
+		check("한 장씩: 누르면 열림", single === 0, single);
+		single = -1;
+		tap(stage, -60, 12);
+		check("한 장씩: 밀면 넘기고 안 열림", single === -1 && sv.querySelector(".hydra-count")?.textContent === "2 / 3");
+
+		const v: any = new C.Viewer({}, pics(3), 0);
+		let closed = 0;
+		const realClose = v.close.bind(v);
+		v.close = () => { closed++; realClose(); };
+		v.open();
+		const vs = v.contentEl.querySelector(".hydra-viewer-stage");
+		now += 100;
+		click(vs);
+		check("창이 열리자마자 따라온 click으로는 안 닫힘", closed === 0);
+		now += 1000;
+		click(vs);
+		check("조금 뒤 사진 바깥을 누르면 닫힘", closed === 1);
+		Date.now = realNow;
+	}
+
 	const photoFiles = ["사진/a.png", "사진/b.jpg", "사진/c.webp"];
 	async function make(data: any = null, views: any[] = []) {
 		const pl: any = new Hydra(fakeApp(photoFiles, views));
