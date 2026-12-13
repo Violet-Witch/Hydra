@@ -4,7 +4,7 @@
   "private": true,
   "description": "옵시디언 플러그인 히드라: 이어 쓴 사진을 콜라주·넘겨 보기로",
   "scripts": {
-    "build": "esbuild src/main.ts --bundle --format=cjs --platform=browser --target=es2020 --external:obsidian --outfile=main.js",
+    "build": "esbuild src/main.ts --bundle --format=cjs --platform=browser --target=es2020 --external:obsidian --external:@codemirror/state --external:@codemirror/view --outfile=main.js",
     "check": "tsc -p .",
     "test": "esbuild tests/run.ts --bundle --platform=node --outfile=tests/.out.js --log-level=error --alias:obsidian=./tests/fake-obsidian.ts && node tests/.out.js",
     "version": "node version-bump.mjs"

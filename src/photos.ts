@@ -331,3 +331,93 @@ export function insertPrefix(before: string, chat: boolean): string {
 	if (chat && NAME_ONLY.test(before)) return before.endsWith(" ") ? "" : " ";
 	return "\n";
 }
+
+// ── 편집 화면(라이브 프리뷰): 글에서 바로 찾기 ─────────────────
+
+/** 글 속 사진 링크 하나: 그 자리와 링크 경로 */
+interface TextTok {
+	type: Token;
+	from: number;
+	to: number;
+	link?: string;
+}
+
+/** 편집 화면에서 바꿀 사진 덩어리: 글 위치와 사진 링크들. block이면 줄 전체 */
+export interface TextGroup {
+	from: number;
+	to: number;
+	links: string[];
+	block: boolean;
+}
+
+const EMBED = /!\[\[([^\]|#^]+)[^\]]*\]\]|!\[[^\]\n]*\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)|`+[^`\n]*`+/g;
+
+/** 한 줄을 사진·빈칸·글자 조각으로 (off: 줄 시작 위치) */
+export function lineTokens(line: string, off = 0): TextTok[] {
+	const out: TextTok[] = [];
+	const rest = (from: number, to: number) => {
+		const s = line.slice(from, to);
+		let i = 0;
+		for (const m of s.matchAll(/\S+/g)) {
+			if (m.index! > i) out.push({ type: "space", from: off + from + i, to: off + from + m.index! });
+			out.push({ type: "text", from: off + from + m.index!, to: off + from + m.index! + m[0].length });
+			i = m.index! + m[0].length;
+		}
+		if (i < s.length) out.push({ type: "space", from: off + from + i, to: off + to });
+	};
+	let last = 0;
+	for (const m of line.matchAll(EMBED)) {
+		const at = m.index!;
+		rest(last, at);
+		const link = m[1] ?? m[2];
+		const path = link ? linkPath(link).trim() : "";
+		const photo = !!path && PHOTO_EXT.test(path);
+		out.push({ type: photo ? "photo" : "text", from: off + at, to: off + at + m[0].length, link: photo ? path : undefined });
+		last = at + m[0].length;
+	}
+	rest(last, line.length);
+	return out;
+}
+
+/** 문단이 아닌 줄 (제목·인용·목록·표·들여쓴 코드): 사진 덩어리를 끊음 */
+const NOT_PARA = /^(?: {0,3}(?:#{1,6}\s|>|\||[-*+]\s|\d+[.)]\s)|\t| {4})/;
+
+/**
+ * 편집 화면에서 콜라주로 바꿀 곳 (읽기 모드 일반 노트와 같은 규칙: 이어진 사진 두 장 이상, 글자와 같은 줄이면 사진 부분만).
+ * 앞머리(---)·코드 블록(``` ~~~)·문단이 아닌 줄은 건너뜀
+ */
+export function textGroups(text: string, min = 2): TextGroup[] {
+	const lines = text.split("\n");
+	const toks: TextTok[][] = [];
+	const starts: number[] = [];
+	let off = 0;
+	let fence = "";
+	let front = lines[0] === "---";
+	lines.forEach((line, i) => {
+		starts.push(off);
+		let row: TextTok[] = [];
+		const fm = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+		if (front) {
+			if (i > 0 && /^(---|\.\.\.)\s*$/.test(line)) front = false;
+		} else if (fence) {
+			if (fm && fm[1][0] === fence[0] && fm[1].length >= fence.length && !line.trim().slice(fm[1].length).trim()) fence = "";
+		} else if (fm) fence = fm[1];
+		else if (!NOT_PARA.test(line)) row = lineTokens(line, off);
+		toks.push(row);
+		off += line.length + 1;
+	});
+	const groups = photoGroups(toks.map((r) => r.map((t) => t.type)), min);
+	return groups.map((g) => {
+		const links: string[] = [];
+		for (let i = g.start; i <= g.end; i++) {
+			const lo = i === g.start ? g.first : 0;
+			const hi = i === g.end ? g.last : toks[i].length - 1;
+			for (const t of toks[i].slice(lo, hi + 1)) if (t.link) links.push(t.link);
+		}
+		const whole = (i: number) => !toks[i].some((t) => t.type === "text");
+		const block = whole(g.start) && whole(g.end);
+		return block
+			? { from: starts[g.start], to: starts[g.end] + lines[g.end].length, links, block }
+			: { from: toks[g.start][g.first].from, to: toks[g.end][g.last].to, links, block };
+	});
+}

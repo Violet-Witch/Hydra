@@ -506,6 +506,73 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		check("설정 글에 반말 없음", drawn.every((s: any) => !/[해야]요\b|거야|할게|해줘/.test(s.name + s.desc)));
 	}
 
+	console.log("\n편집 화면(라이브 프리뷰)");
+	{
+		const tg = (t: string) => P.textGroups(t).map((g: any) => ({ s: t.slice(g.from, g.to), links: g.links, block: g.block }));
+		const a = "![[a.png]]", b = "![[b.png]]", c = "![[c.png]]";
+		let r = tg(`${a}\n${b}`);
+		check("사진 줄 둘은 줄 전체 한 덩어리", r.length === 1 && r[0].block && r[0].s === `${a}\n${b}` && r[0].links.join() === "a.png,b.png", r);
+		check("한 장은 그대로", tg(a).length === 0);
+		check("빈 줄이 끼면 끊김", tg(`${a}\n\n${b}`).length === 0);
+		r = tg(`앞 ${a} ${b} 뒤`);
+		check("같은 줄 글자 사이 사진만", r.length === 1 && !r[0].block && r[0].s === `${a} ${b}`, r);
+		r = tg(`앞 ${a}\n${b}\n뒤`);
+		check("글 줄 뒤 사진이 다음 줄로 이어지면 사진 부분만 한 덩어리", r.length === 1 && !r[0].block && r[0].s === `${a}\n${b}`, r);
+		r = tg(`${a} ${b}\n글\n${c} ![](d%20e.jpg)`);
+		check("글 줄이 끼면 앞뒤로 나뉨", r.length === 2 && r[0].block && r[1].block && r[1].links.join() === "c.png,d%20e.jpg", r);
+		check("사진이 아닌 임베드는 글자", tg(`${a}\n![[노트]]\n${b}`).length === 0);
+		check("크기 붙인 링크도", tg("![[a.png|200]] ![[b.png#x]]")[0]?.links.join() === "a.png,b.png");
+		check("코드 블록 안은 안 바꿈", tg("```\n" + `${a}\n${b}` + "\n```").length === 0);
+		check("코드 블록 뒤는 다시 찾음", tg("~~~\nx\n~~~\n" + `${a} ${b}`).length === 1);
+		check("앞머리 안은 안 바꿈", tg(`---\nx: ${a} ${b}\n---\n${a}`).length === 0);
+		check("글 속 코드는 사진 아님", tg("`![[a.png]]` `![[b.png]]`").length === 0);
+		check("인용·목록·제목 줄은 안 바꿈", tg(`> ${a} ${b}\n- ${a} ${b}\n# ${a} ${b}`).length === 0);
+
+		const { EditorState, EditorSelection } = await import("@codemirror/state");
+		const { EditorView } = await import("@codemirror/view");
+		const L = await import("../src/live");
+		const app2 = fakeApp(["a.png", "b.png", "노트.md", "카톡.md", "밖/노트.md"]);
+		const pl: any = new Hydra(app2);
+		await pl.onload();
+		pl.settings.targets.files.on = true;
+		pl.settings.fileScope = ["노트.md", "카톡.md"];
+		app2.frontmatter["카톡.md"] = { "chimaera-count": 1 };
+		check("편집 화면 확장을 등록함", pl.extensions.length === 1);
+		const mk = (doc: string, path: string, lp = true, cursor = 0) => EditorState.create({
+			doc,
+			selection: EditorSelection.cursor(cursor),
+			extensions: [obs.editorInfoField.init(() => ({ file: { path } })), obs.editorLivePreviewField.init(() => lp), pl.extensions[0]],
+		});
+		const decos = (st: any) => {
+			const out: any[] = [];
+			for (const d of st.facet(EditorView.decorations)) {
+				const set = typeof d === "function" ? d(null) : d;
+				set.between(0, st.doc.length, (from: number, to: number, v: any) => { out.push({ from, to, w: v.spec.widget, block: !!v.spec.block }); });
+			}
+			return out;
+		};
+		const doc = `글\n${a}\n${b}`;
+		let ds = decos(mk(doc, "노트.md"));
+		check("적용할 곳 노트: 사진 줄을 사진 화면으로", ds.length === 1 && ds[0].block && doc.slice(ds[0].from, ds[0].to) === `${a}\n${b}`, ds.map((d) => [d.from, d.to]));
+		const dom = ds[0]?.w.toDOM();
+		check("그린 것은 일반 노트 사진 화면", !!dom && dom.classList.contains("hydra") && dom.classList.contains("is-files") && dom.classList.contains("hydra-live") && dom.querySelectorAll("img").length === 2);
+		check("사진 화면 누름은 편집기가 안 받음", ds[0]?.w.ignoreEvent() === true);
+		check("커서가 그 줄에 있으면 글 그대로", decos(mk(doc, "노트.md", true, doc.length)).length === 0);
+		let st = mk(doc, "노트.md", true, doc.length);
+		st = st.update({ selection: EditorSelection.cursor(0) }).state;
+		check("커서가 나가면 다시 사진 화면", decos(st).length === 1);
+		check("소스 모드에선 안 바꿈", decos(mk(doc, "노트.md", false)).length === 0);
+		check("적용할 곳 밖 노트는 안 바꿈", decos(mk(doc, "밖/노트.md")).length === 0);
+		check("키메라 카톡 노트는 안 바꿈", decos(mk(doc, "카톡.md")).length === 0);
+		st = mk(doc, "노트.md");
+		pl.settings.targets.files.on = false;
+		st = st.update({ effects: L.refreshLive.of(null) }).state;
+		check("일반 노트를 끄고 다시 그리라 하면 사라짐", decos(st).length === 0);
+		pl.settings.targets.files.on = true;
+		st = st.update({ changes: { from: 0, insert: "x" } }).state;
+		check("글을 고치면 다시 찾음", decos(st).length === 1);
+	}
+
 	console.log(failed ? `\n${failed}개 실패` : "\n전부 통과");
 	process.exit(failed ? 1 : 0);
 })();

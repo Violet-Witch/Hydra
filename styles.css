@@ -196,3 +196,7 @@ body.is-mobile .hydra-viewer-arrow { display: none; }
 .hydra-pick-more:empty { display: none; }
 .hydra-pick-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .hydra-pick-count { flex: 1; color: var(--text-muted); font-size: var(--font-ui-small); }
+
+/* 편집 화면(라이브 프리뷰) 일반 노트 (1.2.0) */
+.markdown-source-view .hydra.is-files { margin-top: 6px; margin-bottom: 6px; }
+.markdown-source-view .cm-line .hydra.hydra-live { display: block; }

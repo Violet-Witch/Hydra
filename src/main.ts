@@ -3,6 +3,7 @@ import {
 } from "obsidian";
 import { Photo, TOUCH, Viewer, guard, renderPhotos } from "./carousel";
 import { GUIDE_NAME, guideText } from "./guide";
+import { liveExtension, refreshLive } from "./live";
 import { PhotoPickModal, photoLine, pickPhotoFiles } from "./pick";
 import {
 	ALIGNS, COLLAGE_MAX, PHOTO_EXT, WIDTHS, cleanFolder, explorerHideCss, imageExtOf, insertPrefix, safeName, Settings, TARGETS, Target, Token, VIEWS, View, inScope, linkPath, loadSettings, photoGroups, photoName, scopeSummary, toggleScope, renameInScope, dropFromScope,
@@ -145,6 +146,13 @@ export default class Hydra extends Plugin {
 		// 일반 노트: 읽기 모드 문단마다. 다른 플러그인이 다 그린 뒤에 돌도록 늦게
 		this.registerMarkdownPostProcessor((el, ctx) => this.fileSection(el, ctx), 100);
 
+		// 일반 노트: 편집 화면(라이브 프리뷰)에서도 같은 규칙으로 (1.2.0)
+		this.registerEditorExtension(liveExtension({
+			enabled: (path) => this.settings.targets.files.on && inScope(this.settings.fileScope, path) && !this.isChat(path),
+			draw: (links, path) => this.render(links.map((l) => this.photoOfLink(l, path)), "files"),
+			look: () => JSON.stringify([this.settings.targets.files, this.settings.collageMax, this.settings.align, this.settings.width]),
+		}));
+
 		// 키메라 말풍선·미믹 블록: 그 플러그인이 그린 것이 화면에 붙으면 찾아서 바꿈 (그리는 순서와 상관없이)
 		if (typeof MutationObserver !== "undefined" && typeof document !== "undefined" && document.body) {
 			this.observer = new MutationObserver((records) => {
@@ -282,11 +290,13 @@ export default class Hydra extends Plugin {
 		return path;
 	}
 
-	/** 열린 읽기 화면을 다시 그림 (설정이 바뀌었을 때) */
+	/** 열린 읽기 화면과 편집 화면을 다시 그림 (설정이 바뀌었을 때) */
 	rerender() {
 		for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
 			const v = leaf.view;
-			if (v instanceof MarkdownView) v.previewMode?.rerender(true);
+			if (!(v instanceof MarkdownView)) continue;
+			v.previewMode?.rerender(true);
+			(v as any).editor?.cm?.dispatch?.({ effects: refreshLive.of(null) });
 		}
 	}
 
@@ -409,6 +419,19 @@ export default class Hydra extends Plugin {
 		// 볼트에서 못 찾았어도 옵시디언이 이미 그림을 넣어 뒀으면 그걸 씀
 		const img = n.querySelector("img");
 		return { url: img?.getAttribute("src") || null, name: photoName(src) };
+	}
+
+	/** 글 속 사진 링크 → 그림 주소와 이름 (편집 화면용) */
+	photoOfLink(link: string, sourcePath: string): Photo {
+		if (/^[a-z][a-z0-9+.-]*:/i.test(link)) return { url: link, name: photoName(link) };
+		let path = link;
+		try {
+			path = decodeURI(link);
+		} catch {
+			// 그대로
+		}
+		const file = this.app.metadataCache.getFirstLinkpathDest(getLinkpath(path), sourcePath);
+		return { url: file instanceof TFile ? this.app.vault.getResourcePath(file) : null, name: file instanceof TFile ? file.basename : photoName(path) };
 	}
 
 	/** 그 노드가 들어 있는 노트 경로 (못 찾으면 "") */

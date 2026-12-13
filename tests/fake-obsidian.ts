@@ -1,3 +1,4 @@
+import { StateField } from "@codemirror/state";
 // 테스트용 가짜 obsidian 모듈 (진짜 화면 없이 linkedom 문서 위에서 봄)
 export class TAbstractFile {
 	constructor(public path: string) {}
@@ -27,7 +28,11 @@ export class Plugin {
 	addRibbonIcon(icon: string, title: string, cb: any) { this.ribbon.push({ icon, title, cb }); }
 	register(fn: any) { this.cleanups.push(fn); }
 	registerEvent(_e: any) {}
+	extensions: any[] = [];
+	registerEditorExtension(e: any) { this.extensions.push(e); }
 }
+export const editorInfoField = StateField.define<any>({ create: () => null, update: (v) => v });
+export const editorLivePreviewField = StateField.define<boolean>({ create: () => false, update: (v) => v });
 export const icons: Record<string, string> = {};
 export function addIcon(id: string, svg: string) { icons[id] = svg; }
 export function getLinkpath(t: string) { return t.split("#")[0]; }
