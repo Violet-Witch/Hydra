@@ -4,7 +4,7 @@ import {
 import { Photo, Viewer, renderPhotos } from "./carousel";
 import { GUIDE_NAME, guideText } from "./guide";
 import {
-	ALIGNS, COLLAGE_MAX, PHOTO_EXT, WIDTHS, Settings, TARGETS, Target, Token, VIEWS, View, inScope, linkPath, loadSettings, photoName, photoRuns, scopeSummary, toggleScope,
+	ALIGNS, COLLAGE_MAX, PHOTO_EXT, WIDTHS, Settings, TARGETS, Target, Token, VIEWS, View, inScope, linkPath, loadSettings, photoName, photoRuns, scopeSummary, toggleScope, renameInScope, dropFromScope,
 } from "./photos";
 
 // 리본 아이콘: 몸통 하나에 목 셋, 머리 셋 (24칸 그림을 100칸으로 키움)
@@ -88,6 +88,19 @@ export default class Hydra extends Plugin {
 		addIcon(ICON_ID, ICON_SVG);
 		this.addRibbonIcon(ICON_ID, "히드라", () => this.openSettings());
 		this.addCommand({ id: "make-guide", name: "사용법 노트 만들기", callback: () => void this.makeGuide() });
+
+		// 일반 노트로 볼 곳: 이름이 바뀌면 따라가고, 지우면 뺌 (1.1.3)
+		const vault: any = this.app.vault;
+		if (typeof vault.on === "function") {
+			this.registerEvent(vault.on("rename", (f: TAbstractFile, old: string) => {
+				const next = renameInScope(this.settings.fileScope, old, f.path);
+				if (next.some((x, i) => x !== this.settings.fileScope[i])) { this.settings.fileScope = next; void this.saveSettings(); }
+			}));
+			this.registerEvent(vault.on("delete", (f: TAbstractFile) => {
+				const next = dropFromScope(this.settings.fileScope, f.path);
+				if (next.length !== this.settings.fileScope.length) { this.settings.fileScope = next; void this.saveSettings(); }
+			}));
+		}
 
 		// 일반 노트: 읽기 모드 문단마다. 다른 플러그인이 다 그린 뒤에 돌도록 늦게
 		this.registerMarkdownPostProcessor((el, ctx) => this.fileSection(el, ctx), 100);

@@ -61,6 +61,9 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		check("요약", P.scopeSummary(["일기", "여행/바다.md", "사진"]) === "폴더 2개, 파일 1개", P.scopeSummary(["일기", "여행/바다.md", "사진"]));
 		check("빈 요약", P.scopeSummary([]) === "고른 곳 없음");
 		check("켜고 끄기", JSON.stringify(P.toggleScope(P.toggleScope([], "a", true), "a", false)) === "[]");
+		check("이름이 바뀌면 따라감: 폴더, 안쪽 노트, 비슷한 이름은 그대로", JSON.stringify(P.renameInScope(["일기", "일기/a.md", "일기장", "여행/바다.md"], "일기", "글")) === JSON.stringify(["글", "글/a.md", "일기장", "여행/바다.md"]));
+		check("노트 이름이 바뀌어도 따라감", JSON.stringify(P.renameInScope(["여행/바다.md"], "여행/바다.md", "여행/산.md")) === JSON.stringify(["여행/산.md"]));
+		check("지우면 그 자리와 안쪽만 빠짐", JSON.stringify(P.dropFromScope(["일기", "일기/a.md", "일기장", "여행/바다.md"], "일기")) === JSON.stringify(["일기장", "여행/바다.md"]));
 	}
 
 	console.log("사진 줄 묶기");

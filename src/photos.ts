@@ -91,6 +91,24 @@ export function toggleScope(list: string[], path: string, on: boolean): string[]
 	return on ? [...rest, path] : rest;
 }
 
+/** 파일·폴더 이름이 바뀌면 적용할 곳도 따라감 (폴더면 그 안쪽 노트도) */
+export function renameInScope(list: string[], oldPath: string, newPath: string): string[] {
+	return list.map((x) => {
+		const p = clean(x);
+		if (p === oldPath) return newPath;
+		if (p.startsWith(oldPath + "/")) return newPath + p.slice(oldPath.length);
+		return x;
+	});
+}
+
+/** 지운 파일·폴더(와 그 안쪽)는 적용할 곳에서 뺌 */
+export function dropFromScope(list: string[], deleted: string): string[] {
+	return list.filter((x) => {
+		const p = clean(x);
+		return p !== deleted && !p.startsWith(deleted + "/");
+	});
+}
+
 /** "폴더 2개, 파일 1개" */
 export function scopeSummary(list: string[]): string {
 	const files = list.filter((x) => /\.md$/i.test(x.trim())).length;
