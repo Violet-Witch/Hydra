@@ -1,0 +1,172 @@
+/* 히드라: 이어 쓴 사진을 콜라주·한 장씩 보기로 */
+
+.hydra {
+	--hydra-gap: 3px;
+	--hydra-radius: 10px;
+	display: block;
+	max-width: 420px;
+	margin: 4px 0;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+/* ── 콜라주 ── */
+.hydra-collage { display: flex; flex-direction: column; gap: var(--hydra-gap); border-radius: var(--hydra-radius); overflow: hidden; }
+.hydra-row { display: grid; gap: var(--hydra-gap); }
+.hydra-row[data-n="1"] { grid-template-columns: 1fr; }
+.hydra-row[data-n="2"] { grid-template-columns: repeat(2, 1fr); }
+.hydra-row[data-n="3"] { grid-template-columns: repeat(3, 1fr); }
+.hydra-cell {
+	position: relative;
+	display: block;
+	width: 100%;
+	height: auto;
+	aspect-ratio: 1 / 1;
+	padding: 0;
+	margin: 0;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+	background: var(--background-modifier-hover);
+	overflow: hidden;
+	cursor: pointer;
+}
+.hydra-row[data-n="1"] .hydra-cell { aspect-ratio: 4 / 3; }
+.hydra-thumb { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hydra-cell:hover .hydra-thumb { filter: brightness(0.92); }
+.hydra-cell:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
+.hydra-more {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: rgba(0, 0, 0, 0.45);
+	color: #fff;
+	font-size: 1.4em;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+}
+
+/* ── 한 장씩 ── */
+.hydra-single { display: flex; flex-direction: column; gap: 6px; }
+.hydra-stage {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	aspect-ratio: 4 / 3;
+	border-radius: var(--hydra-radius);
+	background: var(--background-modifier-hover);
+	overflow: hidden;
+	cursor: zoom-in;
+	touch-action: pan-y;
+}
+.hydra-photo { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+.hydra-nav { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--text-muted); font-size: var(--font-ui-small); }
+.hydra-count { min-width: 4.5em; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* ── 화살표 단추 ── */
+.hydra-arrow {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	box-shadow: none;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+.hydra-arrow svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hydra-arrow:hover:not(:disabled) { background: var(--background-modifier-hover); color: var(--text-normal); }
+.hydra-arrow:disabled { opacity: 0.3; cursor: default; }
+.hydra-arrow.is-hidden { visibility: hidden; }
+
+/* ── 못 찾은 사진 ── */
+.is-missing.hydra-thumb,
+.is-missing.hydra-photo,
+.is-missing.hydra-viewer-photo {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 2px;
+	width: 100%;
+	height: 100%;
+	padding: 6px;
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+	text-align: center;
+	word-break: break-all;
+}
+.hydra-missing-name { color: var(--text-muted); }
+
+/* ── 크게 보는 창 ── */
+.hydra-viewer-container .modal-bg { background: rgba(0, 0, 0, 0.88); opacity: 1 !important; }
+.modal.hydra-viewer {
+	width: 100vw;
+	height: 100vh;
+	max-width: 100vw;
+	max-height: 100vh;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+.hydra-viewer .modal-close-button { z-index: 2; color: #fff; opacity: 0.85; }
+.hydra-viewer .modal-content { position: relative; width: 100%; height: 100%; padding: 0; }
+.hydra-viewer-stage {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 100%;
+	padding: 48px 64px;
+	box-sizing: border-box;
+	touch-action: pan-y;
+}
+.hydra-viewer-photo { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 4px; }
+.is-missing.hydra-viewer-photo { width: 260px; height: 200px; border-radius: 10px; background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.6); }
+.is-missing.hydra-viewer-photo .hydra-missing-name { color: rgba(255, 255, 255, 0.85); }
+.hydra-viewer-arrow { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; color: #fff; background: rgba(255, 255, 255, 0.1); }
+.hydra-viewer-arrow.is-prev { left: 12px; }
+.hydra-viewer-arrow.is-next { right: 12px; }
+.hydra-viewer-arrow svg { width: 22px; height: 22px; }
+.hydra-viewer-arrow:hover:not(:disabled) { background: rgba(255, 255, 255, 0.22); color: #fff; }
+.hydra-viewer-count {
+	position: absolute;
+	left: 50%;
+	bottom: 16px;
+	transform: translateX(-50%);
+	color: rgba(255, 255, 255, 0.85);
+	font-size: var(--font-ui-small);
+	font-variant-numeric: tabular-nums;
+}
+body.is-mobile .hydra-viewer-stage { padding: 48px 8px; }
+body.is-mobile .hydra-viewer-arrow { display: none; }
+
+/* ── 미믹 안에서 ── */
+.mimic-photos.has-hydra { display: block; }
+.mimic-photos.has-hydra > .hydra { max-width: 100%; margin: 0; }
+.mimic-kakao-stack > .mimic-photos.has-hydra { width: 240px; }
+
+/* ── 키메라 안에서 ── */
+.chimaera-bubble > .hydra { width: 240px; max-width: 100%; margin: 4px 0; }
+.chimaera-bubble.is-hydra-only { padding: 0; background: transparent; }
+.chimaera-bubble.is-hydra-only > .hydra { margin: 0; }
+
+/* ── 일반 노트 ── */
+.markdown-rendered p > .hydra.is-files,
+.markdown-rendered .hydra.is-files { margin: 6px 0; }
+
+/* ── 설정: 적용할 곳 고르기 ── */
+.hydra-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.hydra-scope-search { width: 100%; margin-bottom: 8px; }
+.hydra-scope-list { max-height: 55vh; overflow-y: auto; }
+.hydra-scope-row { display: flex; align-items: center; gap: 4px; padding: 3px 0; }
+.hydra-scope-arrow { width: 16px; flex: none; text-align: center; color: var(--text-muted); cursor: pointer; }
+.hydra-scope-empty { color: var(--text-muted); padding: 8px 4px; }

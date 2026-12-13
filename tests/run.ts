@@ -1,0 +1,262 @@
+// 히드라 테스트: 순수 함수, 그려지는 모양, 노트·미믹·키메라에서 바꾸기
+// 실행: npm test
+import { parseHTML } from "linkedom";
+
+const page = parseHTML("<!doctype html><html><body></body></html>");
+const g: any = globalThis;
+g.window = page.window;
+g.document = page.document;
+for (const k of ["HTMLElement", "Element", "Node", "Event", "MouseEvent"]) if (!(k in g)) g[k] = (page.window as any)[k] ?? (page as any)[k];
+// 옵시디언이 요소에 붙여 주는 손쉬운 메서드
+const proto: any = (page.window as any).HTMLElement?.prototype ?? Object.getPrototypeOf(page.document.createElement("div"));
+proto.empty = function () { while (this.firstChild) this.removeChild(this.firstChild); };
+proto.addClass = function (...c: string[]) { this.classList.add(...c); };
+proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c, on); };
+
+(async () => {
+	const obs: any = await import("obsidian");
+	const P = await import("../src/photos");
+	const C = await import("../src/carousel");
+	const M = await import("../src/main");
+	const Hydra = M.default;
+	const { MarkdownView, Setting, drawn, fakeApp, icons, opened } = obs;
+
+	let failed = 0;
+	function check(name: string, ok: boolean, detail: unknown = "") {
+		console.log(`${ok ? "  ok " : "  !! "} ${name}${!ok && detail !== "" ? `\n      ${typeof detail === "string" ? detail : JSON.stringify(detail)}` : ""}`);
+		if (!ok) failed++;
+	}
+	const html = (s: string) => {
+		const d = document.createElement("div");
+		d.innerHTML = s;
+		return d;
+	};
+	const click = (e: any) => e.dispatchEvent(new (page.window as any).Event("click", { bubbles: true }));
+	const embed = (src: string) => `<span class="internal-embed" src="${src}"></span>`;
+
+	console.log("설정");
+	{
+		const d = P.defaults();
+		check("기본값: 셋 다 켜짐·콜라주", P.TARGETS.every((t) => d.targets[t.id].on && d.targets[t.id].view === "collage"));
+		check("기본 콜라주 칸 수 4", d.collageMax === 4);
+		const s = P.loadSettings({ targets: { mimic: { on: false, view: "single" }, files: { view: "이상한 값" } }, collageMax: 7, fileScope: ["일기", 3, " "] });
+		check("저장된 값 읽기", !s.targets.mimic.on && s.targets.mimic.view === "single");
+		check("모르는 보기 방식은 기본값", s.targets.files.view === "collage");
+		check("고를 수 없는 칸 수는 기본값", s.collageMax === 4);
+		check("적용할 곳의 이상한 값은 버림", JSON.stringify(s.fileScope) === '["일기"]', s.fileScope);
+		check("빈 설정", P.loadSettings(null).collageMax === 4);
+	}
+
+	console.log("적용할 곳");
+	{
+		check("폴더 안 (하위 포함)", P.inScope(["일기"], "일기/2026/12월.md"));
+		check("이름만 같은 다른 폴더는 아님", !P.inScope(["일기"], "일기장/a.md"));
+		check("고른 노트 그 자체", P.inScope(["여행/바다.md"], "여행/바다.md"));
+		check("아무것도 안 골랐으면 아무 데도 아님", !P.inScope([], "a.md"));
+		check("요약", P.scopeSummary(["일기", "여행/바다.md", "사진"]) === "폴더 2개, 파일 1개", P.scopeSummary(["일기", "여행/바다.md", "사진"]));
+		check("빈 요약", P.scopeSummary([]) === "고른 곳 없음");
+		check("켜고 끄기", JSON.stringify(P.toggleScope(P.toggleScope([], "a", true), "a", false)) === "[]");
+	}
+
+	console.log("사진 줄 묶기");
+	{
+		const runs = P.photoRuns([["text"], ["photo"], ["photo", "space", "photo"], ["text"], ["photo"], ["text"], ["photo"], ["photo"]]);
+		check("이어진 사진 줄만, 두 장 이상", JSON.stringify(runs) === JSON.stringify([{ start: 1, end: 2, count: 3 }, { start: 6, end: 7, count: 2 }]), runs);
+		check("글자 섞인 줄은 사진 줄 아님", P.photoCount(["photo", "text"]) === 0);
+		check("한 줄에 두 장이면 그 줄만으로 묶음", P.photoRuns([["photo", "photo"]]).length === 1);
+		check("빈칸만 있는 줄은 끊김", P.photoRuns([["photo"], ["space"], ["photo"]]).length === 0);
+	}
+
+	console.log("콜라주 칸");
+	{
+		const eq = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
+		check("두 장", eq(P.collageLayout(2, 4), { rows: [2], shown: 2, more: 0 }));
+		check("세 장", eq(P.collageLayout(3, 4).rows, [3]));
+		check("일곱 장, 4칸", eq(P.collageLayout(7, 4), { rows: [2, 2], shown: 4, more: 3 }), P.collageLayout(7, 4));
+		check("다섯 장, 9칸", eq(P.collageLayout(5, 9).rows, [2, 3]));
+		check("열두 장, 9칸", eq(P.collageLayout(12, 9), { rows: [3, 3, 3], shown: 9, more: 3 }));
+		check("넘기기는 끝에서 멈춤", P.step(0, -1, 3) === 0 && P.step(2, 1, 3) === 2 && P.step(1, 1, 3) === 2);
+		check("숫자 글자", P.counter(0, 10) === "1 / 10");
+		check("링크 경로에서 크기 떼기", P.linkPath("a.png|300") === "a.png");
+		check("사진 이름", P.photoName("폴더/my%20pic.png") === "my pic");
+	}
+
+	const pics = (n: number) => Array.from({ length: n }, (_, i) => ({ url: `app://p${i + 1}.png`, name: `p${i + 1}` }));
+
+	console.log("콜라주 모양");
+	{
+		let openedAt = -1;
+		const c = C.renderCollage(pics(7), 4, (i) => (openedAt = i));
+		check("칸 네 개", c.querySelectorAll(".hydra-cell").length === 4);
+		check("줄 둘", c.querySelectorAll(".hydra-row").length === 2);
+		check("마지막 칸에 +3", c.querySelector(".hydra-cell:last-child .hydra-more")?.textContent === "+3" && c.querySelectorAll(".hydra-more").length === 1);
+		click(c.querySelectorAll(".hydra-cell")[1]);
+		check("두 번째 칸을 누르면 두 번째부터", openedAt === 1, openedAt);
+		const few = C.renderCollage(pics(3), 4, () => {});
+		check("+n은 넘칠 때만", few.querySelectorAll(".hydra-more").length === 0);
+		const miss = C.renderCollage([{ url: null, name: "없는 사진" }, ...pics(1)], 4, () => {});
+		check("못 찾은 사진은 이름 상자", miss.querySelector(".is-missing .hydra-missing-name")?.textContent === "없는 사진");
+	}
+
+	console.log("한 장씩 모양");
+	{
+		const s = C.renderSingle(pics(3), () => {});
+		const count = () => s.querySelector(".hydra-count")?.textContent;
+		const [prev, next] = Array.from(s.querySelectorAll<HTMLButtonElement>(".hydra-nav-arrow"));
+		check("처음은 1 / 3", count() === "1 / 3");
+		check("처음엔 이전 단추가 꺼짐", prev.disabled && !next.disabled);
+		click(next);
+		check("다음을 누르면 2 / 3", count() === "2 / 3" && s.querySelector("img")?.getAttribute("src") === "app://p2.png", count());
+		click(next);
+		check("끝에선 다음 단추가 꺼짐", count() === "3 / 3" && next.disabled);
+		const r = C.renderPhotos(pics(3), "single", 4, () => {});
+		check("보기 방식대로", r.classList.contains("hydra-single") && r.getAttribute("data-count") === "3");
+	}
+
+	console.log("크게 보는 창");
+	{
+		const v: any = new C.Viewer({}, pics(3), 1);
+		v.open();
+		const count = () => v.contentEl.querySelector(".hydra-viewer-count")?.textContent;
+		check("누른 사진부터", count() === "2 / 3", count());
+		v.keys.ArrowRight();
+		check("→ 키로 넘김", count() === "3 / 3");
+		v.keys.ArrowRight();
+		check("끝에서 더 안 감", count() === "3 / 3");
+		v.keys.ArrowLeft();
+		check("← 키로 돌아감", count() === "2 / 3");
+		const one: any = new C.Viewer({}, pics(1), 0);
+		one.open();
+		check("한 장이면 숫자·화살표 숨김", one.contentEl.querySelector(".hydra-viewer-count")?.textContent === "" && one.contentEl.querySelector(".hydra-viewer-arrow.is-hidden"));
+	}
+
+	const photoFiles = ["사진/a.png", "사진/b.jpg", "사진/c.webp"];
+	async function make(data: any = null, views: any[] = []) {
+		const pl: any = new Hydra(fakeApp(photoFiles, views));
+		pl.data = data;
+		await pl.onload();
+		return pl;
+	}
+
+	console.log("플러그인 연결");
+	{
+		const pl = await make();
+		check("리본 아이콘", pl.ribbon[0]?.icon === M.ICON_ID && !!icons[M.ICON_ID]);
+		check("사용법 명령", pl.commands.some((c: any) => c.name === "사용법 노트 만들기"));
+		check("노트 처리기 하나", pl.postProcessors.length === 1);
+		const path = await pl.makeGuide();
+		check("사용법 노트 만들기", path === "히드라 사용법.md" && pl.app.files.some((f: any) => f.path === path));
+		check("같은 이름이 있으면 번호", (await pl.makeGuide()) === "히드라 사용법 2.md");
+	}
+
+	console.log("일반 노트");
+	{
+		const pl = await make({ fileScope: ["여행"] });
+		const run = (body: string, path = "여행/바다.md", fm: any = {}) => {
+			const el = html(`<p>${body}</p>`);
+			pl.postProcessors[0](el, { sourcePath: path, frontmatter: fm });
+			return el;
+		};
+		const el = run(`바다에 다녀왔습니다.<br>\n${embed("a.png")}<br>\n${embed("b.jpg|300")}<br>\n${embed("c.webp")}`);
+		const box = el.querySelector(".hydra");
+		check("이어진 사진 셋을 한 덩어리로", !!box && box.getAttribute("data-count") === "3", el.innerHTML);
+		check("볼트 사진 주소로", box?.querySelector("img")?.getAttribute("src") === "app://vault/사진/a.png", box?.innerHTML);
+		check("원래 임베드는 사라짐", !el.querySelector(".internal-embed"));
+		check("앞 글은 남음", el.textContent?.includes("바다에 다녀왔습니다."));
+		check("사이 줄바꿈 정리", el.querySelectorAll("br").length === 0, el.innerHTML);
+		check("일반 노트 표시", box?.classList.contains("is-files"));
+
+		const mixed = run(`${embed("a.png")}<br>\n귀엽다 ${embed("b.jpg")}<br>\n${embed("c.webp")}`);
+		check("글자 섞인 줄이 끼면 안 묶음", !mixed.querySelector(".hydra"));
+		const one = run(`${embed("a.png")}<br>\n글`);
+		check("한 장은 그대로", !one.querySelector(".hydra") && !!one.querySelector(".internal-embed"));
+		const side = run(`${embed("a.png")} ${embed("b.jpg")}`);
+		check("한 줄에 띄어 쓴 두 장", side.querySelector(".hydra")?.getAttribute("data-count") === "2");
+		const note = run(`[[a.png]]<br>\n${embed("다른 노트")}<br>\n${embed("b.jpg")}`);
+		check("노트 임베드는 사진 아님", !note.querySelector(".hydra"));
+		const out = run(`${embed("a.png")}<br>\n${embed("b.jpg")}`, "일기/오늘.md");
+		check("적용할 곳 밖은 그대로", !out.querySelector(".hydra"));
+		const kakao = run(`${embed("a.png")}<br>\n${embed("b.jpg")}`, "여행/톡.md", { "chimaera-count": 3 });
+		check("키메라 카톡 노트는 키메라 설정을 따름", !kakao.querySelector(".hydra"));
+		const lost = run(`${embed("없음.png")}<br>\n${embed("a.png")}`);
+		check("못 찾은 사진도 칸에 이름으로", lost.querySelector(".is-missing .hydra-missing-name")?.textContent === "없음");
+		const md = run(`<img src="https://x.y/1.png" alt="하나"><br>\n<img src="https://x.y/2.png">`);
+		check("마크다운 그림도 묶음", md.querySelector(".hydra")?.getAttribute("data-count") === "2");
+
+		pl.settings.targets.files.view = "single";
+		check("보기 방식을 바꾸면 한 장씩", !!run(`${embed("a.png")}<br>\n${embed("b.jpg")}`).querySelector(".hydra-single"));
+		pl.settings.targets.files.on = false;
+		check("끄면 그대로", !run(`${embed("a.png")}<br>\n${embed("b.jpg")}`).querySelector(".hydra"));
+	}
+
+	console.log("미믹");
+	{
+		const pl = await make();
+		const root = html(`<div class="mimic"><div class="mimic-photos"><img class="mimic-photo" src="app://a" data-link="a.png"><img class="mimic-photo" src="app://b" data-link="b.png"><div class="mimic-photo is-missing">없음.png</div></div><div class="mimic-photos"><img class="mimic-photo" src="app://c" data-link="c.png"></div></div>`);
+		pl.scan(root);
+		const [two, one] = Array.from(root.querySelectorAll(".mimic-photos"));
+		check("사진 덩어리를 콜라주로", two.classList.contains("has-hydra") && two.querySelector(".hydra")?.getAttribute("data-count") === "3", two.outerHTML);
+		check("미믹 표시", two.querySelector(".hydra")?.classList.contains("is-mimic"));
+		check("못 찾은 사진 이름", two.querySelector(".hydra-missing-name")?.textContent === "없음");
+		check("한 장짜리는 그대로", !one.querySelector(".hydra"));
+		pl.scan(root);
+		check("두 번 바꾸지 않음", two.querySelectorAll(".hydra").length === 1);
+		const off = await make({ targets: { mimic: { on: false } } });
+		const r2 = html(`<div class="mimic-photos"><img src="a"><img src="b"></div>`);
+		off.scan(r2);
+		check("미믹을 끄면 그대로", !r2.querySelector(".hydra"));
+	}
+
+	console.log("키메라");
+	{
+		const pl = await make();
+		const line = (inner: string) => `<span class="chimaera-line">${inner}</span>`;
+		const root = html(`<div class="chimaera-chat"><div class="chimaera-msg"><div class="chimaera-bubble">${line(embed("a.png"))}<br>${line(embed("b.jpg"))}</div></div><div class="chimaera-msg"><div class="chimaera-bubble">${line("이거 봐")}<br>${line(embed("a.png"))}<br>${line(embed("c.webp"))}</div></div><div class="chimaera-msg"><div class="chimaera-bubble">${line(embed("a.png"))}</div></div></div><div class="chimaera-chat is-example"><div class="chimaera-bubble">${line(embed("a.png"))}<br>${line(embed("b.jpg"))}</div></div>`);
+		pl.scan(root);
+		const [b1, b2, b3, ex] = Array.from(root.querySelectorAll(".chimaera-bubble"));
+		check("사진만 든 말풍선", b1.querySelector(".hydra")?.getAttribute("data-count") === "2" && b1.classList.contains("is-hydra-only"), b1.outerHTML);
+		check("글과 사진이 같이 든 말풍선", b2.querySelector(".hydra")?.getAttribute("data-count") === "2" && !b2.classList.contains("is-hydra-only") && b2.textContent?.includes("이거 봐"), b2.outerHTML);
+		check("글 줄 뒤 줄바꿈 정리", b2.querySelectorAll("br").length === 0, b2.innerHTML);
+		check("메시지 표시", b1.closest(".chimaera-msg")?.classList.contains("has-hydra"));
+		check("한 장짜리는 그대로", !b3.querySelector(".hydra"));
+		check("설정 예시는 그대로", !ex.querySelector(".hydra"));
+		check("키메라 표시", b1.querySelector(".hydra")?.classList.contains("is-chimaera"));
+	}
+
+	console.log("화면에 붙을 때 찾기");
+	{
+		const MO = (page.window as any).MutationObserver;
+		if (MO) {
+			g.MutationObserver = MO;
+			const pl = await make();
+			const box = html(`<div class="mimic-photos"><img src="a"><img src="b"></div>`).firstElementChild!;
+			document.body.appendChild(box);
+			await new Promise((r) => setTimeout(r, 30));
+			check("새로 그려진 미믹 덩어리를 찾아 바꿈", !!box.querySelector(".hydra"), box.outerHTML);
+			for (const f of pl.cleanups) f();
+			delete g.MutationObserver;
+		} else check("화면 감시 (linkedom에 없음, 건너뜀)", true);
+	}
+
+	console.log("설정 화면");
+	{
+		const view = new MarkdownView(document.createElement("div"), "a.md");
+		const pl = await make(null, [view]);
+		drawn.length = 0;
+		pl.tab.display();
+		const heads = drawn.filter((s: any) => s.heading).map((s: any) => s.name);
+		check("곳마다 칸", JSON.stringify(heads) === JSON.stringify(["키메라", "미믹", "일반 노트", "콜라주", "도움말"]), heads);
+		check("보기 방식 셋", drawn.filter((s: any) => s.name === "보기 방식").length === 3);
+		check("적용할 곳은 일반 노트에만", drawn.filter((s: any) => s.name === "적용할 곳").length === 1 && drawn.find((s: any) => s.name === "적용할 곳").desc === "고른 곳 없음");
+		const viewRow = drawn.filter((s: any) => s.name === "보기 방식")[1];
+		await viewRow.parts[0].change("single");
+		check("바꾸면 저장", pl.data.targets.mimic.view === "single");
+		check("바꾸면 열린 노트를 다시 그림", view.previewMode.renders === 1);
+		const cap = drawn.find((s: any) => s.name === "보일 칸 수");
+		check("칸 수 고르기", JSON.stringify(cap.parts[0].options.map((o: any) => o[1])) === '["4칸","6칸","9칸"]');
+		check("설정 글에 반말 없음", drawn.every((s: any) => !/[해야]요\b|거야|할게|해줘/.test(s.name + s.desc)));
+	}
+
+	console.log(failed ? `\n${failed}개 실패` : "\n전부 통과");
+	process.exit(failed ? 1 : 0);
+})();

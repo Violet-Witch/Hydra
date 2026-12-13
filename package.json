@@ -1,0 +1,21 @@
+{
+  "name": "hydra",
+  "version": "1.0.0",
+  "private": true,
+  "description": "옵시디언 플러그인 히드라: 이어 쓴 사진을 콜라주·넘겨 보기로",
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --format=cjs --platform=browser --target=es2020 --external:obsidian --outfile=main.js",
+    "check": "tsc -p .",
+    "test": "esbuild tests/run.ts --bundle --platform=node --outfile=tests/.out.js --log-level=error --alias:obsidian=./tests/fake-obsidian.ts && node tests/.out.js",
+    "version": "node version-bump.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "linkedom": "0.18.15",
+    "obsidian": "1.14.4",
+    "typescript": "7.0.2"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}
