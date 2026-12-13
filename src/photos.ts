@@ -20,6 +20,23 @@ export const VIEWS: { id: View; label: string }[] = [
 /** 콜라주에 보일 칸 수. 사진이 더 많으면 마지막 칸에 +n */
 export const COLLAGE_MAX = [4, 6, 9];
 
+/** 일반 노트에서 사진 묶음을 놓을 자리와 너비 (말풍선 안은 말풍선을 따름) */
+export type Align = "left" | "center" | "right";
+export type Width = "small" | "normal" | "large" | "full";
+
+export const ALIGNS: { id: Align; label: string }[] = [
+	{ id: "left", label: "왼쪽" },
+	{ id: "center", label: "가운데" },
+	{ id: "right", label: "오른쪽" },
+];
+
+export const WIDTHS: { id: Width; label: string }[] = [
+	{ id: "small", label: "작게" },
+	{ id: "normal", label: "보통" },
+	{ id: "large", label: "크게" },
+	{ id: "full", label: "노트 폭에 맞춤" },
+];
+
 export interface TargetSettings {
 	on: boolean;
 	view: View;
@@ -29,6 +46,8 @@ export interface Settings {
 	targets: Record<Target, TargetSettings>;
 	fileScope: string[]; // 일반 노트로 볼 폴더·파일 (폴더는 경로, 파일은 .md까지)
 	collageMax: number;
+	align: Align; // 일반 노트에서 놓일 자리
+	width: Width; // 일반 노트에서 너비
 }
 
 export function defaults(): Settings {
@@ -40,6 +59,8 @@ export function defaults(): Settings {
 		},
 		fileScope: [],
 		collageMax: 4,
+		align: "left",
+		width: "normal",
 	};
 }
 
@@ -55,6 +76,8 @@ export function loadSettings(saved: any): Settings {
 	}
 	if (Array.isArray(saved.fileScope)) s.fileScope = saved.fileScope.filter((x: any) => typeof x === "string" && x.trim());
 	if (COLLAGE_MAX.includes(saved.collageMax)) s.collageMax = saved.collageMax;
+	if (ALIGNS.some((a) => a.id === saved.align)) s.align = saved.align;
+	if (WIDTHS.some((w) => w.id === saved.width)) s.width = saved.width;
 	return s;
 }
 

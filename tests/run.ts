@@ -45,6 +45,11 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		check("고를 수 없는 칸 수는 기본값", s.collageMax === 4);
 		check("적용할 곳의 이상한 값은 버림", JSON.stringify(s.fileScope) === '["일기"]', s.fileScope);
 		check("빈 설정", P.loadSettings(null).collageMax === 4);
+		check("기본 정렬 왼쪽·너비 보통", d.align === "left" && d.width === "normal");
+		const aw = P.loadSettings({ align: "center", width: "full" });
+		check("정렬·너비 읽기", aw.align === "center" && aw.width === "full", aw);
+		const bad = P.loadSettings({ align: "위", width: 900 });
+		check("모르는 정렬·너비는 기본값", bad.align === "left" && bad.width === "normal", bad);
 	}
 
 	console.log("적용할 곳");
@@ -165,6 +170,13 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		check("앞 글은 남음", el.textContent?.includes("바다에 다녀왔습니다."));
 		check("사이 줄바꿈 정리", el.querySelectorAll("br").length === 0, el.innerHTML);
 		check("일반 노트 표시", box?.classList.contains("is-files"));
+		check("일반 노트에 정렬·너비 표시", box?.getAttribute("data-align") === "left" && box?.getAttribute("data-width") === "normal");
+		pl.settings.align = "right";
+		pl.settings.width = "large";
+		const moved = run(`${embed("a.png")}<br>\n${embed("b.jpg")}`).querySelector(".hydra");
+		check("정렬·너비를 바꾸면 따라감", moved?.getAttribute("data-align") === "right" && moved?.getAttribute("data-width") === "large");
+		pl.settings.align = "left";
+		pl.settings.width = "normal";
 
 		const mixed = run(`${embed("a.png")}<br>\n귀엽다 ${embed("b.jpg")}<br>\n${embed("c.webp")}`);
 		check("글자 섞인 줄이 끼면 안 묶음", !mixed.querySelector(".hydra"));
@@ -197,6 +209,7 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		const [two, one] = Array.from(root.querySelectorAll(".mimic-photos"));
 		check("사진 덩어리를 콜라주로", two.classList.contains("has-hydra") && two.querySelector(".hydra")?.getAttribute("data-count") === "3", two.outerHTML);
 		check("미믹 표시", two.querySelector(".hydra")?.classList.contains("is-mimic"));
+		check("말풍선 안은 정렬·너비를 안 받음", !two.querySelector(".hydra")?.hasAttribute("data-align"));
 		check("못 찾은 사진 이름", two.querySelector(".hydra-missing-name")?.textContent === "없음");
 		check("한 장짜리는 그대로", !one.querySelector(".hydra"));
 		pl.scan(root);
@@ -258,6 +271,14 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		check("바꾸면 저장", pl.data.targets.mimic.view === "single");
 		check("바꾸면 열린 노트를 다시 그림", view.previewMode.renders === 1);
 		const cap = drawn.find((s: any) => s.name === "보일 칸 수");
+		const alignRow = drawn.find((s: any) => s.name === "정렬");
+		check("정렬 고르기", JSON.stringify(alignRow?.parts[0].options.map((o: any) => o[1])) === '["왼쪽","가운데","오른쪽"]');
+		await alignRow.parts[0].change("center");
+		check("정렬 바꾸면 저장", pl.data.align === "center");
+		const widthRow = drawn.find((s: any) => s.name === "너비");
+		check("너비 고르기", JSON.stringify(widthRow?.parts[0].options.map((o: any) => o[1])) === '["작게","보통","크게","노트 폭에 맞춤"]');
+		await widthRow.parts[0].change("full");
+		check("너비 바꾸면 저장", pl.data.width === "full");
 		check("칸 수 고르기", JSON.stringify(cap.parts[0].options.map((o: any) => o[1])) === '["4칸","6칸","9칸"]');
 		check("설정 글에 반말 없음", drawn.every((s: any) => !/[해야]요\b|거야|할게|해줘/.test(s.name + s.desc)));
 	}

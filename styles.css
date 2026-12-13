@@ -162,7 +162,14 @@ body.is-mobile .hydra-viewer-arrow { display: none; }
 
 /* ── 일반 노트 ── */
 .markdown-rendered p > .hydra.is-files,
-.markdown-rendered .hydra.is-files { margin: 6px 0; }
+.markdown-rendered .hydra.is-files { margin-top: 6px; margin-bottom: 6px; }
+/* 너비 (보통은 위 .hydra의 420px) */
+.hydra.is-files[data-width="small"] { max-width: 280px; }
+.hydra.is-files[data-width="large"] { max-width: 640px; }
+.hydra.is-files[data-width="full"] { max-width: 100%; }
+/* 정렬 */
+.hydra.is-files[data-align="center"] { margin-left: auto; margin-right: auto; }
+.hydra.is-files[data-align="right"] { margin-left: auto; margin-right: 0; }
 
 /* ── 설정: 적용할 곳 고르기 ── */
 .hydra-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }

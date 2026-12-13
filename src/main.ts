@@ -4,7 +4,7 @@ import {
 import { Photo, Viewer, renderPhotos } from "./carousel";
 import { GUIDE_NAME, guideText } from "./guide";
 import {
-	COLLAGE_MAX, PHOTO_EXT, Settings, TARGETS, Target, Token, VIEWS, View, inScope, linkPath, loadSettings, photoName, photoRuns, scopeSummary, toggleScope,
+	ALIGNS, COLLAGE_MAX, PHOTO_EXT, WIDTHS, Settings, TARGETS, Target, Token, VIEWS, View, inScope, linkPath, loadSettings, photoName, photoRuns, scopeSummary, toggleScope,
 } from "./photos";
 
 // 리본 아이콘: 몸통 하나에 목 셋, 머리 셋 (24칸 그림을 100칸으로 키움)
@@ -256,6 +256,10 @@ export default class Hydra extends Plugin {
 		const view = this.settings.targets[target].view;
 		const box = renderPhotos(photos, view, this.settings.collageMax, (i) => new Viewer(this.app, photos, i).open());
 		box.classList.add(`is-${target}`);
+		if (target === "files") {
+			box.setAttribute("data-align", this.settings.align);
+			box.setAttribute("data-width", this.settings.width);
+		}
 		return box;
 	}
 }
@@ -315,6 +319,27 @@ class HydraSettingTab extends PluginSettingTab {
 				for (const n of COLLAGE_MAX) d.addOption(String(n), `${n}칸`);
 				d.setValue(String(s.collageMax)).onChange(async (v) => {
 					s.collageMax = Number(v);
+					await pl.saveSettings();
+				});
+			});
+
+		new Setting(containerEl)
+			.setName("정렬")
+			.setDesc("일반 노트에서 사진 묶음을 놓을 자리입니다. 콜라주와 한 장씩 보기에 같이 적용됩니다. 말풍선 안 사진은 말풍선을 따릅니다.")
+			.addDropdown((d) => {
+				for (const a of ALIGNS) d.addOption(a.id, a.label);
+				d.setValue(s.align).onChange(async (v) => {
+					s.align = v as typeof s.align;
+					await pl.saveSettings();
+				});
+			});
+		new Setting(containerEl)
+			.setName("너비")
+			.setDesc("일반 노트에서 사진 묶음의 너비입니다. 보통은 420px입니다.")
+			.addDropdown((d) => {
+				for (const w of WIDTHS) d.addOption(w.id, w.label);
+				d.setValue(s.width).onChange(async (v) => {
+					s.width = v as typeof s.width;
 					await pl.saveSettings();
 				});
 			});
