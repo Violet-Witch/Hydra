@@ -1,10 +1,11 @@
 import {
-	App, MarkdownPostProcessorContext, MarkdownView, Modal, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TFolder, addIcon, getLinkpath, normalizePath,
+	App, Editor, MarkdownPostProcessorContext, MarkdownView, Modal, Notice, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TFolder, addIcon, getLinkpath, normalizePath,
 } from "obsidian";
 import { Photo, TOUCH, Viewer, guard, renderPhotos } from "./carousel";
 import { GUIDE_NAME, guideText } from "./guide";
+import { PhotoPickModal, photoLine, pickPhotoFiles } from "./pick";
 import {
-	ALIGNS, COLLAGE_MAX, PHOTO_EXT, WIDTHS, Settings, TARGETS, Target, Token, VIEWS, View, inScope, linkPath, loadSettings, photoName, photoRuns, scopeSummary, toggleScope, renameInScope, dropFromScope,
+	ALIGNS, COLLAGE_MAX, PHOTO_EXT, WIDTHS, cleanFolder, explorerHideCss, imageExtOf, insertPrefix, safeName, Settings, TARGETS, Target, Token, VIEWS, View, inScope, linkPath, loadSettings, photoName, photoRuns, scopeSummary, toggleScope, renameInScope, dropFromScope,
 } from "./photos";
 
 // 리본 아이콘: 몸통 하나에 목 셋, 머리 셋 (24칸 그림을 100칸으로 키움)
@@ -81,6 +82,7 @@ export default class Hydra extends Plugin {
 	private observer: MutationObserver | null = null;
 	private queue = new Set<HTMLElement>();
 	private flushing = false;
+	styleEl: { textContent: string | null; remove?: () => void } | null = null;
 
 	async onload() {
 		this.settings = loadSettings(await this.loadData());
@@ -88,17 +90,55 @@ export default class Hydra extends Plugin {
 		addIcon(ICON_ID, ICON_SVG);
 		this.addRibbonIcon(ICON_ID, "히드라", () => this.openSettings());
 		this.addCommand({ id: "make-guide", name: "사용법 노트 만들기", callback: () => void this.makeGuide() });
+		this.addCommand({
+			id: "pick-photos",
+			name: "사진 넣기",
+			editorCallback: (editor: Editor, view: any) => {
+				const path = view?.file?.path ?? "";
+				new PhotoPickModal(this.app, path, (lines) => this.putLines(editor, path, lines)).open();
+			},
+		});
+		this.addCommand({
+			id: "import-photos",
+			name: "사진 가져오기",
+			callback: () => {
+				// 노트를 편집 중이면 가져온 사진을 커서 자리에도 넣음
+				const view: any = (this.app.workspace as any).getActiveViewOfType?.(MarkdownView);
+				const editing = view && view.getMode?.() === "source" ? view : null;
+				void this.pickAndImportPhotos(editing?.editor ?? null, editing?.file?.path ?? "");
+			},
+		});
+
+		// 탐색기에서 사진 가져올 폴더 숨기기
+		if (typeof document !== "undefined" && document.head) {
+			const st = document.createElement("style");
+			st.id = "hydra-hide-css";
+			document.head.appendChild(st);
+			this.styleEl = st;
+			this.register(() => st.remove());
+		}
+		this.updateCss();
 
 		// 일반 노트로 볼 곳: 이름이 바뀌면 따라가고, 지우면 뺌 (1.1.3)
 		const vault: any = this.app.vault;
 		if (typeof vault.on === "function") {
 			this.registerEvent(vault.on("rename", (f: TAbstractFile, old: string) => {
 				const next = renameInScope(this.settings.fileScope, old, f.path);
-				if (next.some((x, i) => x !== this.settings.fileScope[i])) { this.settings.fileScope = next; void this.saveSettings(); }
+				const dir = renameInScope(this.settings.photoFolder ? [this.settings.photoFolder] : [], old, f.path)[0] ?? "";
+				if (next.some((x, i) => x !== this.settings.fileScope[i]) || dir !== this.settings.photoFolder) {
+					this.settings.fileScope = next;
+					this.settings.photoFolder = dir;
+					void this.saveSettings();
+				}
 			}));
 			this.registerEvent(vault.on("delete", (f: TAbstractFile) => {
 				const next = dropFromScope(this.settings.fileScope, f.path);
-				if (next.length !== this.settings.fileScope.length) { this.settings.fileScope = next; void this.saveSettings(); }
+				const dir = dropFromScope(this.settings.photoFolder ? [this.settings.photoFolder] : [], f.path)[0] ?? "";
+				if (next.length !== this.settings.fileScope.length || dir !== this.settings.photoFolder) {
+					this.settings.fileScope = next;
+					this.settings.photoFolder = dir;
+					void this.saveSettings();
+				}
 			}));
 		}
 
@@ -125,7 +165,103 @@ export default class Hydra extends Plugin {
 
 	async saveSettings() {
 		await this.saveData(this.settings);
+		this.updateCss();
 		this.rerender();
+	}
+
+	/** 탐색기에서 사진 가져올 폴더 가리기 */
+	updateCss() {
+		const dir = this.photoDir();
+		if (this.styleEl) this.styleEl.textContent = this.settings.hidePhotoFolder && dir ? explorerHideCss(dir) : "";
+	}
+
+	// ── 사진 넣기·가져오기 (1.2.0) ───────────────────────
+
+	/** 사진 가져올 폴더 경로 (안 정했으면 "") */
+	photoDir(): string {
+		const d = cleanFolder(this.settings.photoFolder);
+		return d && d !== "/" ? normalizePath(d) : "";
+	}
+
+	/** 키메라 카톡 노트인지 (키메라가 적어 두는 머리말로) */
+	isChat(path: string): boolean {
+		const f = this.app.vault.getAbstractFileByPath(path);
+		const fm: any = f instanceof TFile ? (this.app.metadataCache as any).getFileCache?.(f)?.frontmatter : null;
+		return !!fm && (typeof fm["chimaera-count"] === "number" || Array.isArray(fm["chimaera-days"]));
+	}
+
+	/**
+	 * 사진 줄들을 커서 자리에 넣음. 줄 중간이면 줄을 바꾸고,
+	 * 키메라 카톡 노트에서 "이름: "까지만 적었으면 그 줄에 이어 써서 그 사람의 사진 메시지로
+	 */
+	putLines(editor: Editor, sourcePath: string, lines: string[]) {
+		if (!lines.length) return;
+		const cur = editor.getCursor();
+		const before = editor.getLine(cur.line).slice(0, cur.ch);
+		editor.replaceSelection(insertPrefix(before, this.isChat(sourcePath)) + lines.join("\n"));
+	}
+
+	/**
+	 * 기기에서 고른 사진 여러 장을 사진 가져올 폴더에 원래 이름으로 저장.
+	 * 이름이 겹치면 번호를 붙이고, 내용까지 같은 파일이 이미 있으면 그걸 씀. 그림이 아닌 파일은 건너뜀
+	 */
+	async importPhotos(files: File[]): Promise<{ saved: string[]; skipped: number }> {
+		const dir = this.photoDir();
+		const saved: string[] = [];
+		let skipped = 0;
+		if (!dir) return { saved, skipped: files.length };
+		for (const file of files) {
+			const ext = imageExtOf(file);
+			if (!ext) {
+				skipped++;
+				continue;
+			}
+			saved.push(await this.saveFile(dir, file.name.replace(/\.[^.]+$/, ""), ext, new Uint8Array(await file.arrayBuffer())));
+		}
+		return { saved, skipped };
+	}
+
+	/** 사진 가져오기. 편집 중인 노트(editor)가 있으면 가져온 사진을 고른 순서대로 커서 자리에도 넣음 (설정 버튼은 저장만) */
+	async pickAndImportPhotos(editor?: Editor | null, sourcePath = "") {
+		if (!this.photoDir()) {
+			new Notice("설정에서 사진 가져올 폴더를 먼저 정합니다.");
+			return;
+		}
+		const files = await pickPhotoFiles();
+		if (files.length) await this.importFromDevice(files, editor, sourcePath);
+	}
+
+	/** 고른 기기 사진을 저장하고, 편집 중인 노트가 있으면 커서 자리에도 넣고 알림 */
+	async importFromDevice(files: File[], editor?: Editor | null, sourcePath = "") {
+		const { saved, skipped } = await this.importPhotos(files);
+		if (editor && saved.length) this.putLines(editor, sourcePath, saved.map((p) => photoLine(this.app, p, sourcePath)));
+		new Notice(`사진 ${saved.length}장을 ${this.photoDir()} 폴더에 넣었습니다.${editor && saved.length ? " 노트에도 넣었습니다." : ""}${skipped ? ` 그림이 아닌 파일 ${skipped}개는 건너뛰었습니다.` : ""}`);
+	}
+
+	/** 폴더 바로 안에 이름 붙여 저장하고 경로를 돌려줌. 같은 이름이 있으면 번호, 내용까지 같은 파일이 이미 있으면 그걸 씀 */
+	async saveFile(dir: string, name: string, ext: string, bytes: Uint8Array): Promise<string> {
+		const vault: any = this.app.vault;
+		const parts = dir.split("/");
+		for (let i = 1; i <= parts.length; i++) {
+			const p = parts.slice(0, i).join("/");
+			if (!vault.getAbstractFileByPath(p)) await vault.createFolder(p);
+		}
+		const base = safeName(name, "사진");
+		const e = ext.toLowerCase();
+		const inDir = (): TFile[] => vault.getFiles().filter((f: TFile) => f.path === `${dir}/${f.name}` && PHOTO_EXT.test(f.name));
+		for (let n = 1; ; n++) {
+			const stem = n === 1 ? base : `${base} ${n}`;
+			const taken = inDir().filter((f) => f.basename === stem);
+			if (!taken.length) {
+				const path = normalizePath(`${dir}/${stem}.${e}`);
+				await vault.createBinary(path, bytes.slice().buffer);
+				return path;
+			}
+			if (taken.length === 1 && taken[0].extension.toLowerCase() === e) {
+				const have = new Uint8Array(await vault.readBinary(taken[0]));
+				if (have.length === bytes.length && have.every((b, i) => b === bytes[i])) return taken[0].path;
+			}
+		}
 	}
 
 	openSettings() {
@@ -359,6 +495,28 @@ class HydraSettingTab extends PluginSettingTab {
 					await pl.saveSettings();
 				});
 			});
+
+		new Setting(containerEl).setName("사진 넣기·가져오기").setHeading();
+		const photos = new Setting(containerEl).setName("사진 가져올 폴더");
+		const photoState = () => {
+			const d = pl.photoDir();
+			if (!d) return "폴더를 정하면 휴대폰 갤러리나 컴퓨터의 사진을 여러 장 한 번에 이 폴더로 가져올 수 있습니다.";
+			return pl.app.vault.getAbstractFileByPath(d) ? "가져오기를 누르고 사진을 고르면 이 폴더에 들어갑니다." : "아직 없는 폴더입니다. 사진을 가져오면 만들어집니다.";
+		};
+		photos.setDesc(photoState());
+		photos.addText((t) => t.setPlaceholder("예: 사진/가져온 사진").setValue(s.photoFolder).onChange(async (v) => {
+			s.photoFolder = cleanFolder(v);
+			photos.setDesc(photoState());
+			await pl.saveSettings();
+		}));
+		photos.addButton((b) => b.setButtonText("가져오기").onClick(() => void pl.pickAndImportPhotos()));
+		new Setting(containerEl)
+			.setName("탐색기에서 사진 가져올 폴더 숨기기")
+			.setDesc("파일 탐색기에서 사진 가져올 폴더를 감춥니다. 사진은 그대로 있고 노트와 사진 넣기 창에서 그대로 보입니다.")
+			.addToggle((tg) => tg.setValue(s.hidePhotoFolder).onChange(async (v) => {
+				s.hidePhotoFolder = v;
+				await pl.saveSettings();
+			}));
 
 		new Setting(containerEl).setName("사용법").setHeading();
 		new Setting(containerEl)

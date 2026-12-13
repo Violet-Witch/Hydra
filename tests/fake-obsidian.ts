@@ -26,6 +26,7 @@ export class Plugin {
 	addCommand(c: any) { this.commands.push(c); }
 	addRibbonIcon(icon: string, title: string, cb: any) { this.ribbon.push({ icon, title, cb }); }
 	register(fn: any) { this.cleanups.push(fn); }
+	registerEvent(_e: any) {}
 }
 export const icons: Record<string, string> = {};
 export function addIcon(id: string, svg: string) { icons[id] = svg; }
@@ -69,6 +70,7 @@ export class Setting {
 	addDropdown(f: any) { f(comp(this, "dropdown")); return this; }
 	addToggle(f: any) { f(comp(this, "toggle")); return this; }
 	addButton(f: any) { f(comp(this, "button")); return this; }
+	addText(f: any) { f(comp(this, "text")); return this; }
 }
 
 /** 창: 진짜 DOM 요소 셋, 키는 적어 두기만 */
@@ -95,19 +97,47 @@ export class MarkdownView {
 	constructor(public containerEl: any, path: string) { this.file = { path }; }
 }
 export type App = any;
+export type Editor = any;
+export const notices: string[] = [];
+export class Notice { constructor(m: string) { notices.push(m); } }
+export const Platform = { isDesktopApp: false };
+
+/** 편집기 흉내: 글 한 덩어리, 커서는 끝 */
+export function fakeEditor(text: string) {
+	return {
+		text,
+		getCursor() { const ls = this.text.split("\n"); return { line: ls.length - 1, ch: ls[ls.length - 1].length }; },
+		getLine(n: number) { return this.text.split("\n")[n] ?? ""; },
+		replaceSelection(t: string) { this.text += t; },
+	};
+}
 export type MarkdownPostProcessorContext = any;
 
 /** 볼트에 사진 몇 장만 있는 척 */
-export function fakeApp(paths: string[], views: MarkdownView[] = []) {
-	const all = paths.map((p) => new TFile(p));
+export function fakeApp(paths: (string | [string, Uint8Array])[], views: MarkdownView[] = []) {
+	const all: TAbstractFile[] = [];
+	const bytes = new Map<string, Uint8Array>();
+	for (const p of paths) {
+		if (typeof p === "string") all.push(new TFile(p));
+		else { all.push(new TFile(p[0])); bytes.set(p[0], p[1]); }
+	}
+	const frontmatter: Record<string, any> = {};
 	return {
 		vault: {
 			getAbstractFileByPath: (p: string) => all.find((f) => f.path === p) ?? null,
 			getResourcePath: (f: TFile) => "app://vault/" + f.path,
+			getFiles: () => all.filter((f) => f instanceof TFile),
 			create: async (p: string, d: string) => { all.push(new TFile(p, d)); },
+			createFolder: async (p: string) => { all.push(new TFolder(p)); },
+			createBinary: async (p: string, b: ArrayBuffer) => { all.push(new TFile(p)); bytes.set(p, new Uint8Array(b)); },
+			readBinary: async (f: TFile) => (bytes.get(f.path) ?? new Uint8Array()).slice().buffer,
+			handlers: {} as Record<string, any>,
+			on(name: string, fn: any) { this.handlers[name] = fn; return { name }; },
 		},
+		frontmatter,
 		metadataCache: {
-			getFirstLinkpathDest: (link: string) => all.find((f) => f.path === link || f.name === link) ?? null,
+			getFirstLinkpathDest: (link: string) => all.find((f) => f instanceof TFile && (f.path === link || f.name === link)) ?? null,
+			getFileCache: (f: TFile) => (frontmatter[f.path] ? { frontmatter: frontmatter[f.path] } : null),
 		},
 		workspace: { getLeavesOfType: () => views.map((view) => ({ view })) },
 		files: all,

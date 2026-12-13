@@ -48,6 +48,8 @@ export interface Settings {
 	collageMax: number;
 	align: Align; // 일반 노트에서 놓일 자리
 	width: Width; // 일반 노트에서 너비
+	photoFolder: string; // 사진 가져오기로 기기 사진을 넣을 폴더 (1.2.0)
+	hidePhotoFolder: boolean; // 파일 탐색기에서 사진 가져올 폴더 숨기기 (1.2.0)
 }
 
 export function defaults(): Settings {
@@ -61,6 +63,8 @@ export function defaults(): Settings {
 		collageMax: 4,
 		align: "left",
 		width: "normal",
+		photoFolder: "",
+		hidePhotoFolder: false,
 	};
 }
 
@@ -78,6 +82,8 @@ export function loadSettings(saved: any): Settings {
 	if (COLLAGE_MAX.includes(saved.collageMax)) s.collageMax = saved.collageMax;
 	if (ALIGNS.some((a) => a.id === saved.align)) s.align = saved.align;
 	if (WIDTHS.some((w) => w.id === saved.width)) s.width = saved.width;
+	if (typeof saved.photoFolder === "string") s.photoFolder = cleanFolder(saved.photoFolder);
+	if (typeof saved.hidePhotoFolder === "boolean") s.hidePhotoFolder = saved.hidePhotoFolder;
 	return s;
 }
 
@@ -214,4 +220,74 @@ export function photoName(src: string): string {
 		// 그대로
 	}
 	return name.replace(PHOTO_EXT, "") || p;
+}
+
+// ── 사진 넣기·가져오기 (1.2.0) ─────────────────────────────
+
+/** 폴더 칸에 적은 값 정리 (앞뒤 / 빼기) */
+export function cleanFolder(v: string): string {
+	return v.trim().replace(/\\/g, "/").replace(/\/+/g, "/").replace(/^\/+|\/+$/g, "");
+}
+
+/** 사진 고르기 창에 쓰는 파일 모양 (TFile의 일부) */
+export interface PickPhoto { path: string; name: string; stat?: { ctime?: number; mtime?: number } }
+
+const hiddenPath = (p: string) => p.split("/").some((x) => x.startsWith("."));
+const photoTime = (f: PickPhoto) => Math.max(f.stat?.ctime ?? 0, f.stat?.mtime ?? 0);
+
+/** 사진 고르기 창에 띄울 사진: 볼트의 그림 파일을 폴더(안쪽까지)·이름으로 좁혀 최근 것부터 */
+export function photoChoices<T extends PickPhoto>(files: T[], folder: string, query: string): T[] {
+	const q = query.trim().toLowerCase();
+	const dir = cleanFolder(folder);
+	return files
+		.filter((f) => PHOTO_EXT.test(f.name) && !hiddenPath(f.path))
+		.filter((f) => !dir || f.path.startsWith(dir + "/"))
+		.filter((f) => !q || f.name.toLowerCase().includes(q))
+		.sort((a, b) => photoTime(b) - photoTime(a) || a.path.localeCompare(b.path, "ko", { numeric: true }));
+}
+
+/** 그림이 든 폴더 목록 (그 위쪽 폴더도 넣어서 위쪽 폴더로 좁히면 안쪽까지 나옴) */
+export function photoFolders(files: PickPhoto[]): string[] {
+	const out = new Set<string>();
+	for (const f of files) {
+		if (!PHOTO_EXT.test(f.name) || hiddenPath(f.path)) continue;
+		const parts = f.path.split("/").slice(0, -1);
+		for (let i = 1; i <= parts.length; i++) out.add(parts.slice(0, i).join("/"));
+	}
+	return [...out].sort((a, b) => a.localeCompare(b, "ko", { numeric: true }));
+}
+
+/** 고른 순서 목록에서 한 장 켜고 끄기: 없으면 끝에 붙이고, 있으면 빼서 뒤 번호가 당겨짐 */
+export function togglePick(list: string[], path: string): string[] {
+	return list.includes(path) ? list.filter((x) => x !== path) : [...list, path];
+}
+
+/** 기기에서 고른 파일의 그림 확장자 (그림이 아니면 "") */
+export function imageExtOf(file: { name: string; type: string }): string {
+	const ext = (/\.([a-z0-9]+)$/i.exec(file.name)?.[1] ?? file.type.replace(/^image\//, "").replace("jpeg", "jpg").replace("svg+xml", "svg")).toLowerCase();
+	return PHOTO_EXT.test("." + ext) ? ext : "";
+}
+
+/** 파일 이름에 못 쓰는 글자 빼기 */
+export function safeName(name: string, fallback: string): string {
+	return name.replace(/[\\/:*?"<>|#^[\]]/g, "").trim() || fallback;
+}
+
+/** 파일 탐색기에서 그 폴더 줄(과 안쪽)만 가리는 CSS. 폴더는 볼트에 그대로 있음 */
+export function explorerHideCss(folder: string): string {
+	const p = folder.replace(/["\\\n]/g, "");
+	return `.nav-folder:has(> .nav-folder-title[data-path="${p}"]) { display: none; }\n.nav-folder-title[data-path="${p}"] { display: none; }`;
+}
+
+/** 키메라 카톡 노트에서 "이름: "만 적은 줄 (그 뒤에 바로 이어 쓰면 그 사람의 사진 메시지) */
+const NAME_ONLY = /^[^\s:][^:]{0,59}:\s?$/;
+
+/**
+ * 커서 앞 글자(before)를 보고 사진 줄들 앞에 붙일 것. 줄 중간이면 줄을 바꿈.
+ * 키메라 카톡 노트에서 "이름: "까지만 적었으면 그 줄에 바로 이어 써서 그 사람의 사진 메시지가 되게
+ */
+export function insertPrefix(before: string, chat: boolean): string {
+	if (!before.trim()) return "";
+	if (chat && NAME_ONLY.test(before)) return before.endsWith(" ") ? "" : " ";
+	return "\n";
 }

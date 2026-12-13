@@ -19,7 +19,8 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 	const C = await import("../src/carousel");
 	const M = await import("../src/main");
 	const Hydra = M.default;
-	const { MarkdownView, Setting, drawn, fakeApp, icons, opened } = obs;
+	const { MarkdownView, Setting, drawn, fakeApp, fakeEditor, icons, notices, opened } = obs;
+	const Pk = await import("../src/pick");
 
 	let failed = 0;
 	function check(name: string, ok: boolean, detail: unknown = "") {
@@ -235,6 +236,97 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		check("같은 이름이 있으면 번호", (await pl.makeGuide()) === "히드라 사용법 2.md");
 	}
 
+	console.log("사진 넣기");
+	{
+		const f = (path: string, t: number) => ({ path, name: path.replace(/^.*\//, ""), stat: { ctime: t, mtime: t } });
+		const files = [f("사진/여행/바다.jpg", 3), f("사진/고양이.png", 5), f("노트.md", 9), f("짤/웃김.gif", 1), f(".trash/숨김.png", 8), f("사진/여행/산.webp", 7)];
+		const names = (l: any[]) => l.map((x) => x.name).join(",");
+		check("그림만, 최근 것부터, 숨은 폴더는 빼고", names(P.photoChoices(files, "", "")) === "산.webp,고양이.png,바다.jpg,웃김.gif", names(P.photoChoices(files, "", "")));
+		check("폴더로 좁히면 안쪽 폴더까지", names(P.photoChoices(files, "사진", "")) === "산.webp,고양이.png,바다.jpg");
+		check("이름으로 찾기 (대소문자 상관없이)", names(P.photoChoices([...files, f("A/Cat.PNG", 0)], "", "cat")) === "Cat.PNG");
+		check("폴더 목록은 위쪽 폴더도", JSON.stringify(P.photoFolders(files)) === '["사진","사진/여행","짤"]', P.photoFolders(files));
+		let picks: string[] = [];
+		for (const p of ["a", "b", "c"]) picks = P.togglePick(picks, p);
+		picks = P.togglePick(picks, "b");
+		check("다시 누르면 빠지고 뒤 번호가 당겨짐", JSON.stringify(picks) === '["a","c"]');
+		check("빠졌던 사진을 다시 누르면 맨 뒤", JSON.stringify(P.togglePick(picks, "b")) === '["a","c","b"]');
+
+		const pl = await make();
+		const app = pl.app;
+		app.files.push(new obs.TFile("사진/여행/바다.jpg"), new obs.TFile("사진/고양이.png"));
+		const ed = fakeEditor("앞");
+		const m = new Pk.PhotoPickModal(app, "노트.md", (lines: string[]) => pl.putLines(ed, "노트.md", lines));
+		m.picks = ["사진/여행/바다.jpg", "사진/고양이.png"];
+		check("링크 설정을 못 읽으면 경로 그대로 사진 줄", JSON.stringify(m.lines()) === '["![[사진/여행/바다.jpg]]","![[사진/고양이.png]]"]', m.lines());
+		app.fileManager = { generateMarkdownLink: (file: any) => `[[${file.name}]]` };
+		m.insert();
+		check("넣기: 고른 순서대로 줄마다, 줄 중간이면 줄 바꿔서", ed.text === "앞\n![[바다.jpg]]\n![[고양이.png]]", ed.text);
+		app.fileManager = { generateMarkdownLink: (file: any) => `![](${file.name})` };
+		check("이미 느낌표가 붙은 링크는 그대로", m.lines()[0] === "![](바다.jpg)");
+		app.fileManager = { generateMarkdownLink: (file: any) => `[[${file.name}]]` };
+		// 키메라 카톡 노트: "이름: "까지만 적었으면 그 줄에 이어서
+		app.frontmatter["카톡.md"] = { "chimaera-count": 3 };
+		app.files.push(new obs.TFile("카톡.md"));
+		const e2 = fakeEditor("나: ");
+		pl.putLines(e2, "카톡.md", ["![[a.png]]", "![[b.png]]"]);
+		check("키메라: 이름 뒤에 바로 이어 써서 그 사람의 사진 메시지", e2.text === "나: ![[a.png]]\n![[b.png]]", e2.text);
+		const e3 = fakeEditor("나:");
+		pl.putLines(e3, "카톡.md", ["![[a.png]]"]);
+		check("키메라: 이름 뒤 빈칸이 없으면 한 칸 띄움", e3.text === "나: ![[a.png]]", e3.text);
+		const e4 = fakeEditor("나: 이거 봐");
+		pl.putLines(e4, "카톡.md", ["![[a.png]]"]);
+		check("키메라: 말을 적은 줄이면 줄을 바꿈", e4.text === "나: 이거 봐\n![[a.png]]", e4.text);
+		const e5 = fakeEditor("메모: ");
+		pl.putLines(e5, "노트.md", ["![[a.png]]"]);
+		check("일반 노트는 이름처럼 보여도 줄을 바꿈", e5.text === "메모: \n![[a.png]]", e5.text);
+		const e6 = fakeEditor("");
+		pl.putLines(e6, "노트.md", ["![[a.png]]"]);
+		check("빈 줄이면 그 자리에", e6.text === "![[a.png]]", e6.text);
+	}
+
+	console.log("사진 가져오기");
+	{
+		const pl = await make();
+		pl.app.files.push(new obs.TFile("사진/가져옴/바다.jpg"));
+		await pl.app.vault.createBinary("사진/가져옴/바다.jpg", new Uint8Array([1, 2]).buffer);
+		pl.app.files.splice(pl.app.files.length - 1, 1);
+		notices.length = 0;
+		await pl.pickAndImportPhotos();
+		check("폴더를 안 정했으면 알림만", notices[0] === "설정에서 사진 가져올 폴더를 먼저 정합니다.", notices);
+		pl.settings.photoFolder = "사진/가져옴";
+		const r = await pl.importPhotos([
+			new File([new Uint8Array([9])], "바다.jpg", { type: "image/jpeg" }),
+			new File([new Uint8Array([1, 2])], "바다.jpg", { type: "image/jpeg" }),
+			new File([new Uint8Array([3])], "IMG_0001.HEIC", { type: "image/heic" }),
+			new File([new Uint8Array([4])], "image", { type: "image/png" }),
+			new File([new Uint8Array([5])], "메모.txt", { type: "text/plain" }),
+		]);
+		check("이름이 겹치면 번호, 내용까지 같으면 있는 파일, 이름 없이 오면 형식으로 확장자", JSON.stringify(r.saved) === '["사진/가져옴/바다 2.jpg","사진/가져옴/바다.jpg","사진/가져옴/image.png"]', r);
+		check("그림이 아닌 파일·모르는 형식은 건너뜀", r.skipped === 2, r);
+		check("확장자 알아보기", P.imageExtOf({ name: "a.JPEG", type: "" }) === "jpeg" && P.imageExtOf({ name: "blob", type: "image/jpeg" }) === "jpg" && P.imageExtOf({ name: "a.pdf", type: "" }) === "");
+		const ed = fakeEditor("앞");
+		pl.app.fileManager = { generateMarkdownLink: (file: any) => `[[${file.name}]]` };
+		notices.length = 0;
+		await pl.importFromDevice([new File([new Uint8Array([7])], "산.png", { type: "image/png" }), new File([new Uint8Array([8])], "강.png", { type: "image/png" })], ed, "노트.md");
+		check("편집 중이면 가져온 사진을 고른 순서대로 커서 자리에 한 묶음", ed.text === "앞\n![[산.png]]\n![[강.png]]", ed.text);
+		check("알림에 노트에도 넣었다고", notices[0] === "사진 2장을 사진/가져옴 폴더에 넣었습니다. 노트에도 넣었습니다.", notices);
+		notices.length = 0;
+		const n = pl.app.files.length;
+		await pl.importFromDevice([new File([new Uint8Array([6])], "들.png", { type: "image/png" })], null);
+		check("편집 중이 아니면(설정 버튼) 저장만", pl.app.files.length === n + 1 && notices[0] === "사진 1장을 사진/가져옴 폴더에 넣었습니다.", notices);
+		// 폴더 이름이 바뀌거나 지워지면 따라감
+		const vault: any = pl.app.vault;
+		check("명령 두 개", ["사진 넣기", "사진 가져오기"].every((x) => pl.commands.some((c: any) => c.name === x)), pl.commands.map((c: any) => c.name));
+		pl.settings.photoFolder = "사진/가져옴";
+		vault.handlers.rename({ path: "그림" }, "사진");
+		check("폴더 이름이 바뀌면 사진 가져올 폴더도", pl.settings.photoFolder === "그림/가져옴", pl.settings.photoFolder);
+		vault.handlers.delete({ path: "그림" });
+		check("폴더를 지우면 비움", pl.settings.photoFolder === "", pl.settings.photoFolder);
+		const s0 = P.loadSettings({ photoFolder: "/a/b/", hidePhotoFolder: true });
+		check("저장된 사진 폴더 읽기", s0.photoFolder === "a/b" && s0.hidePhotoFolder === true, s0);
+		check("사진 폴더 기본값", P.defaults().photoFolder === "" && P.defaults().hidePhotoFolder === false);
+	}
+
 	console.log("일반 노트");
 	{
 		const pl = await make({ fileScope: ["여행"] });
@@ -355,7 +447,7 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		drawn.length = 0;
 		pl.tab.display();
 		const heads = drawn.filter((s: any) => s.heading).map((s: any) => s.name);
-		check("곳마다 칸", JSON.stringify(heads) === JSON.stringify(["키메라", "미믹", "일반 노트", "콜라주", "사용법"]), heads);
+		check("곳마다 칸", JSON.stringify(heads) === JSON.stringify(["키메라", "미믹", "일반 노트", "콜라주", "사진 넣기·가져오기", "사용법"]), heads);
 		check("보기 방식 셋", drawn.filter((s: any) => s.name === "보기 방식").length === 3);
 		check("적용할 곳은 일반 노트에만", drawn.filter((s: any) => s.name === "적용할 곳").length === 1 && drawn.find((s: any) => s.name === "적용할 곳").desc === "고른 곳 없음");
 		const viewRow = drawn.filter((s: any) => s.name === "보기 방식")[1];
@@ -372,6 +464,17 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		await widthRow.parts[0].change("full");
 		check("너비 바꾸면 저장", pl.data.width === "full");
 		check("칸 수 고르기", JSON.stringify(cap.parts[0].options.map((o: any) => o[1])) === '["4칸","6칸","9칸"]');
+		const pf = drawn.find((r: any) => r.name === "사진 가져올 폴더");
+		check("사진 가져올 폴더 칸과 가져오기 버튼", !!pf && pf.parts[0].kind === "text" && pf.parts[1]?.kind === "button" && pf.parts[1].text === "가져오기");
+		await pf.parts[0].change("/사진/가져온 사진/");
+		check("사진 가져올 폴더 앞뒤 / 정리해서 저장", pl.settings.photoFolder === "사진/가져온 사진" && pl.data.photoFolder === "사진/가져온 사진");
+		const hideF = drawn.find((r: any) => r.name === "탐색기에서 사진 가져올 폴더 숨기기");
+		check("사진 가져올 폴더 숨기기: 처음엔 꺼짐", !!hideF && hideF.parts[0].value === false);
+		pl.styleEl = { textContent: "" };
+		await hideF.parts[0].change(true);
+		check("켜면 저장되고 그 폴더 숨기기 CSS", pl.data.hidePhotoFolder === true && pl.styleEl.textContent.includes('data-path="사진/가져온 사진"'), pl.styleEl.textContent);
+		await hideF.parts[0].change(false);
+		check("끄면 CSS 없음", pl.styleEl.textContent === "");
 		check("설정 글에 반말 없음", drawn.every((s: any) => !/[해야]요\b|거야|할게|해줘/.test(s.name + s.desc)));
 	}
 

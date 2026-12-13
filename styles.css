@@ -178,3 +178,21 @@ body.is-mobile .hydra-viewer-arrow { display: none; }
 .hydra-scope-row { display: flex; align-items: center; gap: 4px; padding: 3px 0; }
 .hydra-scope-arrow { width: 16px; flex: none; text-align: center; color: var(--text-muted); cursor: pointer; }
 .hydra-scope-empty { color: var(--text-muted); padding: 8px 4px; }
+
+/* ── 사진 넣기 창 (1.2.0) ── */
+.hydra-pick-modal { width: min(720px, 96vw); }
+.hydra-pick-bar { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.hydra-pick-search { flex: 1 1 160px; min-width: 0; }
+.hydra-pick-folder { flex: 0 1 220px; min-width: 0; max-width: 100%; }
+.hydra-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; max-height: 55vh; overflow-y: auto; }
+.hydra-pick-tile { position: relative; aspect-ratio: 1; border-radius: 6px; overflow: hidden; cursor: pointer; background: var(--background-secondary); outline: 2px solid transparent; outline-offset: -2px; }
+.hydra-pick-tile img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.hydra-pick-tile.is-picked { outline-color: var(--interactive-accent); }
+.hydra-pick-tile.is-picked img { opacity: 0.75; }
+.hydra-pick-num { position: absolute; top: 4px; right: 4px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; display: none; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; background: var(--interactive-accent); color: var(--text-on-accent); }
+.hydra-pick-tile.is-picked .hydra-pick-num { display: flex; }
+.hydra-pick-empty { grid-column: 1 / -1; color: var(--text-muted); padding: 8px 4px; }
+.hydra-pick-more { text-align: center; margin-top: 8px; }
+.hydra-pick-more:empty { display: none; }
+.hydra-pick-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.hydra-pick-count { flex: 1; color: var(--text-muted); font-size: var(--font-ui-small); }
