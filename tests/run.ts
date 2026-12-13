@@ -246,6 +246,8 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		const path = await pl.makeGuide();
 		check("사용법 노트 만들기", path === "히드라 사용법.md" && pl.app.files.some((f: any) => f.path === path));
 		check("같은 이름이 있으면 번호", (await pl.makeGuide()) === "히드라 사용법 2.md");
+		const gt = (await import("../src/guide")).guideText();
+		check("사용법: 사진 넣기·가져오기, 편집 화면, 글자 섞인 줄", gt.includes("## 사진 넣기·가져오기") && gt.includes("라이브 프리뷰") && gt.includes("글자, 사진 덩어리, 글자 차례로") && !gt.includes("편집 모드에서는 적은 글자 그대로"));
 	}
 
 	console.log("사진 넣기");
