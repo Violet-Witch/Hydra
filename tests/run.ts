@@ -436,6 +436,10 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 			check("키메라: 앞 글자·뒤 글자는 그대로, 차례도", /이거 봐[\s\S]*hydra[\s\S]*귀엽지[\s\S]*그치/.test(m1.innerHTML) && !m1.classList.contains("is-hydra-only"), m1.innerHTML);
 			check("키메라: 뒤 글자 줄 끝 줄바꿈은 남음", m1.querySelectorAll("br").length === 1, m1.innerHTML);
 			check("키메라: 한 줄 안 글자 사이 사진 한 장", m2.querySelector(".hydra")?.getAttribute("data-count") === "1" && /앞[\s\S]*hydra[\s\S]*뒤/.test(m2.innerHTML), m2.innerHTML);
+			const r3 = html(`<div class="chimaera-chat"><div class="chimaera-msg"><div class="chimaera-bubble">${line(`${embed("a.png")}${embed("b.jpg")}...!`)}</div></div></div>`);
+			pl.scan(r3);
+			const m3 = r3.querySelector(".chimaera-bubble")!;
+			check("키메라: 띄어 쓰지 않고 붙인 사진도 한 묶음, 뒤 글자 그대로", m3.querySelector(".hydra")?.getAttribute("data-count") === "2" && /hydra[\s\S]*\.\.\.!/.test(m3.innerHTML) && !m3.querySelector(".internal-embed"), m3.innerHTML);
 		}
 		{
 			// 말풍선 자신에 붙은 길게 누르기 메뉴(키메라)는 받고, 그 위로는 안 나감. 글 속 링크는 click으로 열리니 click은 나감
@@ -522,6 +526,8 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		check("글 줄 뒤 사진이 다음 줄로 이어지면 사진 부분만 한 덩어리", r.length === 1 && !r[0].block && r[0].s === `${a}\n${b}`, r);
 		r = tg(`${a} ${b}\n글\n${c} ![](d%20e.jpg)`);
 		check("글 줄이 끼면 앞뒤로 나뉨", r.length === 2 && r[0].block && r[1].block && r[1].links.join() === "c.png,d%20e.jpg", r);
+		r = tg("전혜인:![[a.png]]![[b.png]]...!");
+		check("띄어 쓰지 않고 붙인 사진도 한 덩어리, 앞뒤 글자는 그대로", r.length === 1 && r[0].s === "![[a.png]]![[b.png]]" && r[0].links.join() === "a.png,b.png" && !r[0].block, r);
 		check("사진이 아닌 임베드는 글자", tg(`${a}\n![[노트]]\n${b}`).length === 0);
 		check("크기 붙인 링크도", tg("![[a.png|200]] ![[b.png#x]]")[0]?.links.join() === "a.png,b.png");
 		check("코드 블록 안은 안 바꿈", tg("```\n" + `${a}\n${b}` + "\n```").length === 0);
