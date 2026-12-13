@@ -250,7 +250,7 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		drawn.length = 0;
 		pl.tab.display();
 		const heads = drawn.filter((s: any) => s.heading).map((s: any) => s.name);
-		check("곳마다 칸", JSON.stringify(heads) === JSON.stringify(["키메라", "미믹", "일반 노트", "콜라주", "도움말"]), heads);
+		check("곳마다 칸", JSON.stringify(heads) === JSON.stringify(["키메라", "미믹", "일반 노트", "콜라주", "사용법"]), heads);
 		check("보기 방식 셋", drawn.filter((s: any) => s.name === "보기 방식").length === 3);
 		check("적용할 곳은 일반 노트에만", drawn.filter((s: any) => s.name === "적용할 곳").length === 1 && drawn.find((s: any) => s.name === "적용할 곳").desc === "고른 곳 없음");
 		const viewRow = drawn.filter((s: any) => s.name === "보기 방식")[1];

@@ -276,7 +276,7 @@ class HydraSettingTab extends PluginSettingTab {
 		containerEl.addClass("hydra-settings");
 		containerEl.createEl("p", {
 			cls: "setting-item-description",
-			text: "사진 링크만 쓴 줄이 두 장 이상 이어지면 콜라주나 한 장씩 보기로 바꿉니다. 사진을 누르면 크게 볼 수 있습니다. 자세한 설명은 사용법 노트에 있습니다.",
+			text: "사진 링크만 쓴 줄이 이어져 사진이 두 장 이상 되면 콜라주나 한 장씩 보기로 바꿉니다. 사진을 누르면 크게 볼 수 있습니다. 자세한 설명은 사용법 노트에 있습니다.",
 		});
 
 		for (const { id, label, desc } of TARGETS) {
@@ -319,7 +319,7 @@ class HydraSettingTab extends PluginSettingTab {
 				});
 			});
 
-		new Setting(containerEl).setName("도움말").setHeading();
+		new Setting(containerEl).setName("사용법").setHeading();
 		new Setting(containerEl)
 			.setName("사용법 노트 만들기")
 			.setDesc("쓰는 법과 설정 설명이 든 노트를 만들고 엽니다.")
