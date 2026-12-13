@@ -471,7 +471,7 @@ class HydraSettingTab extends PluginSettingTab {
 		containerEl.addClass("hydra-settings");
 		containerEl.createEl("p", {
 			cls: "setting-item-description",
-			text: "사진 링크만 쓴 줄이 이어져 사진이 두 장 이상 되면 콜라주나 한 장씩 보기로 바꿉니다. 사진을 누르면 크게 볼 수 있습니다. 자세한 설명은 사용법 노트에 있습니다.",
+			text: "사진 링크가 이어져 사진이 두 장 이상 되면 읽기 모드와 편집 화면에서 콜라주나 한 장씩 보기로 바꿉니다. 글자와 같은 줄에 쓴 사진도 그 부분만 묶고, 키메라 말풍선은 한 장도 말풍선 폭에 맞춥니다. 사진을 누르면 크게 볼 수 있습니다. 자세한 설명은 사용법 노트에 있습니다.",
 		});
 
 		for (const { id, label, desc } of TARGETS) {

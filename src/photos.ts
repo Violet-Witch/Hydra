@@ -7,9 +7,9 @@ export type View = "collage" | "single";
 export type Target = "chimaera" | "mimic" | "files";
 
 export const TARGETS: { id: Target; label: string; desc: string }[] = [
-	{ id: "chimaera", label: "키메라", desc: "키메라 카톡 노트의 말풍선 안에서 이어 쓴 사진" },
+	{ id: "chimaera", label: "키메라", desc: "키메라 카톡 노트의 말풍선 안 사진. 한 장도 말풍선 폭에 맞춥니다." },
 	{ id: "mimic", label: "미믹", desc: "미믹 블록(카톡·에타·디씨·트위터·사과의 메모장) 안에서 이어 쓴 사진" },
-	{ id: "files", label: "일반 노트", desc: "적용할 곳으로 고른 폴더·노트에서 이어 쓴 사진" },
+	{ id: "files", label: "일반 노트", desc: "적용할 곳으로 고른 폴더·노트에서 이어 쓴 사진. 읽기 모드와 편집 화면 모두 적용됩니다." },
 ];
 
 export const VIEWS: { id: View; label: string }[] = [
