@@ -565,7 +565,14 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		check("커서가 나가면 다시 사진 화면", decos(st).length === 1);
 		check("소스 모드에선 안 바꿈", decos(mk(doc, "노트.md", false)).length === 0);
 		check("적용할 곳 밖 노트는 안 바꿈", decos(mk(doc, "밖/노트.md")).length === 0);
-		check("키메라 카톡 노트는 안 바꿈", decos(mk(doc, "카톡.md")).length === 0);
+		const chat = "민지: 봐 ![[a.png]]\n나: 좋다";
+		ds = decos(mk(chat, "카톡.md", true, chat.length));
+		const cd = ds[0]?.w.toDOM();
+		check("키메라 카톡 노트: 한 장도 키메라 설정으로 바꿈", ds.length === 1 && chat.slice(ds[0].from, ds[0].to) === "![[a.png]]" && !!cd && cd.classList.contains("is-chimaera"), ds.map((d) => [d.from, d.to]));
+		pl.settings.targets.chimaera.on = false;
+		check("키메라를 끄면 키메라 카톡 노트는 안 바꿈", decos(mk(chat, "카톡.md", true, chat.length)).length === 0);
+		pl.settings.targets.chimaera.on = true;
+		check("일반 노트를 꺼도 키메라 카톡 노트는 키메라 설정을 따름", (() => { pl.settings.targets.files.on = false; const n = decos(mk(chat, "카톡.md", true, chat.length)).length; pl.settings.targets.files.on = true; return n === 1; })());
 		st = mk(doc, "노트.md");
 		pl.settings.targets.files.on = false;
 		st = st.update({ effects: L.refreshLive.of(null) }).state;

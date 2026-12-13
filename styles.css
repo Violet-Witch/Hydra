@@ -200,3 +200,4 @@ body.is-mobile .hydra-viewer-arrow { display: none; }
 /* 편집 화면(라이브 프리뷰) 일반 노트 (1.2.0) */
 .markdown-source-view .hydra.is-files { margin-top: 6px; margin-bottom: 6px; }
 .markdown-source-view .cm-line .hydra.hydra-live { display: block; }
+.markdown-source-view .hydra.is-chimaera.hydra-live { width: 240px; max-width: 100%; margin: 4px 0; }

@@ -146,11 +146,15 @@ export default class Hydra extends Plugin {
 		// 일반 노트: 읽기 모드 문단마다. 다른 플러그인이 다 그린 뒤에 돌도록 늦게
 		this.registerMarkdownPostProcessor((el, ctx) => this.fileSection(el, ctx), 100);
 
-		// 일반 노트: 편집 화면(라이브 프리뷰)에서도 같은 규칙으로 (1.2.0)
+		// 일반 노트·키메라 카톡 노트: 편집 화면(라이브 프리뷰)에서도 같은 규칙으로 (1.2.0, 키메라 1.2.1)
 		this.registerEditorExtension(liveExtension({
-			enabled: (path) => this.settings.targets.files.on && inScope(this.settings.fileScope, path) && !this.isChat(path),
-			draw: (links, path) => this.render(links.map((l) => this.photoOfLink(l, path)), "files"),
-			look: () => JSON.stringify([this.settings.targets.files, this.settings.collageMax, this.settings.align, this.settings.width]),
+			target: (path) => {
+				const t = this.settings.targets;
+				if (this.isChat(path)) return t.chimaera.on ? "chimaera" : null;
+				return t.files.on && inScope(this.settings.fileScope, path) ? "files" : null;
+			},
+			draw: (links, path, target) => this.render(links.map((l) => this.photoOfLink(l, path)), target),
+			look: () => JSON.stringify([this.settings.targets, this.settings.collageMax, this.settings.align, this.settings.width]),
 		}));
 
 		// 키메라 말풍선·미믹 블록: 그 플러그인이 그린 것이 화면에 붙으면 찾아서 바꿈 (그리는 순서와 상관없이)

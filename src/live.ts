@@ -1,29 +1,29 @@
 import { EditorState, Prec, RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import { editorInfoField, editorLivePreviewField } from "obsidian";
-import { textGroups } from "./photos";
+import { Target, textGroups } from "./photos";
 
 /** 설정이 바뀌면 편집 화면도 다시 그리라는 신호 */
 export const refreshLive = StateEffect.define<null>();
 
 export interface LiveHost {
-	/** 이 노트에서 편집 화면 사진 묶음을 쓸지 (일반 노트 켬, 적용할 곳 안, 키메라 카톡 노트 아님) */
-	enabled(path: string): boolean;
+	/** 이 노트의 편집 화면에 어느 곳 설정으로 사진 묶음을 그릴지 (키메라 카톡 노트는 키메라, 적용할 곳 안 노트는 일반 노트). 안 그리면 null */
+	target(path: string): Target | null;
 	/** 사진 링크들 → 사진 화면 */
-	draw(links: string[], path: string): HTMLElement;
+	draw(links: string[], path: string, target: Target): HTMLElement;
 	/** 사진 화면 모양을 바꾸는 설정 (바뀌면 다시 그림) */
 	look(): string;
 }
 
 class PhotosWidget extends WidgetType {
-	constructor(private host: LiveHost, readonly links: string[], readonly path: string, readonly key: string) {
+	constructor(private host: LiveHost, readonly links: string[], readonly path: string, readonly target: Target, readonly key: string) {
 		super();
 	}
 	eq(o: PhotosWidget) {
-		return o.key === this.key && o.path === this.path && o.links.join("\n") === this.links.join("\n");
+		return o.key === this.key && o.path === this.path && o.target === this.target && o.links.join("\n") === this.links.join("\n");
 	}
 	toDOM() {
-		const el = this.host.draw(this.links, this.path);
+		const el = this.host.draw(this.links, this.path, this.target);
 		el.classList.add("hydra-live");
 		return el;
 	}
@@ -37,15 +37,17 @@ function build(state: EditorState, host: LiveHost): DecorationSet {
 	if (!state.field(editorLivePreviewField as any, false)) return Decoration.none;
 	const info: any = state.field(editorInfoField as any, false);
 	const path: string = info?.file?.path ?? "";
-	if (!path || !host.enabled(path)) return Decoration.none;
+	const target = path ? host.target(path) : null;
+	if (!target) return Decoration.none;
 	const key = host.look();
 	const b = new RangeSetBuilder<Decoration>();
-	for (const g of textGroups(state.doc.toString())) {
+	// 키메라 말풍선은 읽기 모드처럼 한 장도 바꿈
+	for (const g of textGroups(state.doc.toString(), target === "chimaera" ? 1 : 2)) {
 		// 커서가 그 줄들에 있으면 글 그대로 (고칠 수 있게)
 		const lo = state.doc.lineAt(g.from).from;
 		const hi = state.doc.lineAt(g.to).to;
 		if (state.selection.ranges.some((r) => r.from <= hi && r.to >= lo)) continue;
-		b.add(g.from, g.to, Decoration.replace({ widget: new PhotosWidget(host, g.links, path, key), block: g.block }));
+		b.add(g.from, g.to, Decoration.replace({ widget: new PhotosWidget(host, g.links, path, target, key), block: g.block }));
 	}
 	return b.finish();
 }
