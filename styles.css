@@ -155,7 +155,7 @@ body.is-mobile .hydra-viewer-arrow { display: none; }
 .mimic-kakao-stack > .mimic-photos.has-hydra { width: 240px; }
 
 /* ── 키메라 안에서 ── */
-.chimaera-bubble > .hydra { width: 240px; max-width: 100%; margin: 4px 0; }
+.chimaera-bubble .hydra { width: 240px; max-width: 100%; margin: 4px 0; }
 /* 키메라의 내 말풍선 색(.chimaera-msg.is-mine .chimaera-bubble)·이어 붙인 말풍선 여백보다 앞서게 */
 .chimaera-chat .chimaera-msg .chimaera-bubble.is-hydra-only { padding: 0; background: transparent; }
 .chimaera-chat .chimaera-msg .chimaera-bubble.is-hydra-only > .hydra { margin: 0; }

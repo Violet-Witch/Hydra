@@ -76,6 +76,18 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		check("빈칸만 있는 줄은 끊김", P.photoRuns([["photo"], ["space"], ["photo"]]).length === 0);
 	}
 
+	console.log("사진 덩어리 (글자와 같은 줄도)");
+	{
+		const eq = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
+		const g1 = P.photoGroups([["text", "space", "photo", "space", "photo", "space", "text"]]);
+		check("글자 사이 사진 두 장", eq(g1, [{ start: 0, first: 2, end: 0, last: 4, count: 2 }]), g1);
+		const g2 = P.photoGroups([["text", "photo"], ["photo"], ["photo", "text"]]);
+		check("줄 끝 사진 + 사진 줄 + 줄 앞 사진은 한 덩어리", eq(g2, [{ start: 0, first: 1, end: 2, last: 0, count: 3 }]), g2);
+		check("글자가 끼면 끊김", P.photoGroups([["photo", "text", "photo"]]).length === 0);
+		check("빈 줄이 끼면 끊김", P.photoGroups([["photo"], ["space"], ["photo"]]).length === 0);
+		check("한 장부터 고를 수 있음", P.photoGroups([["text", "photo"]], 1).length === 1);
+	}
+
 	console.log("콜라주 칸");
 	{
 		const eq = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
@@ -352,7 +364,12 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		pl.settings.width = "normal";
 
 		const mixed = run(`${embed("a.png")}<br>\n귀엽다 ${embed("b.jpg")}<br>\n${embed("c.webp")}`);
-		check("글자 섞인 줄이 끼면 안 묶음", !mixed.querySelector(".hydra"));
+		check("글자가 끼면 그 앞뒤로 나뉨 (한 장은 그대로)", mixed.querySelectorAll(".hydra").length === 1 && mixed.querySelector(".hydra")?.getAttribute("data-count") === "2" && mixed.querySelectorAll(".internal-embed").length === 1, mixed.innerHTML);
+		const same = run(`앞 글 ${embed("a.png")} ${embed("b.jpg")} 뒤 글`);
+		const kids = Array.from(same.firstElementChild!.childNodes).map((n: any) => n.nodeType === 3 ? n.textContent.trim() : n.className).filter((x: string) => x);
+		check("같은 줄: 글자 → 사진 덩어리 → 글자 차례", JSON.stringify(kids) === JSON.stringify(["앞 글", "hydra hydra-collage is-files", "뒤 글"]), kids);
+		const after = run(`${embed("a.png")}<br>\n${embed("b.jpg")} 귀엽다<br>\n다음 줄`);
+		check("사진 뒤에 이어 쓴 글자는 남고 그 줄 끝 줄바꿈도 남음", after.querySelector(".hydra")?.getAttribute("data-count") === "2" && after.textContent?.includes("귀엽다") && after.querySelectorAll("br").length === 1, after.innerHTML);
 		const one = run(`${embed("a.png")}<br>\n글`);
 		check("한 장은 그대로", !one.querySelector(".hydra") && !!one.querySelector(".internal-embed"));
 		const side = run(`${embed("a.png")} ${embed("b.jpg")}`);
@@ -404,9 +421,20 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		check("글과 사진이 같이 든 말풍선", b2.querySelector(".hydra")?.getAttribute("data-count") === "2" && !b2.classList.contains("is-hydra-only") && b2.textContent?.includes("이거 봐"), b2.outerHTML);
 		check("글 줄 뒤 줄바꿈 정리", b2.querySelectorAll("br").length === 0, b2.innerHTML);
 		check("메시지 표시", b1.closest(".chimaera-msg")?.classList.contains("has-hydra"));
-		check("한 장짜리는 그대로", !b3.querySelector(".hydra"));
+		check("한 장도 말풍선 폭에 맞춰 바꿈", b3.querySelector(".hydra")?.getAttribute("data-count") === "1" && b3.classList.contains("is-hydra-only"), b3.outerHTML);
 		check("설정 예시는 그대로", !ex.querySelector(".hydra"));
 		check("키메라 표시", b1.querySelector(".hydra")?.classList.contains("is-chimaera"));
+		{
+			// 사진 앞뒤에 글자를 같은 줄에 쓴 말풍선
+			const r2 = html(`<div class="chimaera-chat"><div class="chimaera-msg"><div class="chimaera-bubble">${line(`이거 봐 ${embed("a.png")}`)}<br>${line(`${embed("b.jpg")} 귀엽지`)}<br>${line("그치")}</div></div><div class="chimaera-msg"><div class="chimaera-bubble">${line(`앞 ${embed("a.png")} 뒤`)}</div></div></div>`);
+			pl.scan(r2);
+			const [m1, m2] = Array.from(r2.querySelectorAll(".chimaera-bubble"));
+			const h = m1.querySelector(".hydra");
+			check("키메라: 줄 끝 사진과 다음 줄 앞 사진이 한 묶음", h?.getAttribute("data-count") === "2" && !m1.querySelector(".internal-embed"), m1.innerHTML);
+			check("키메라: 앞 글자·뒤 글자는 그대로, 차례도", /이거 봐[\s\S]*hydra[\s\S]*귀엽지[\s\S]*그치/.test(m1.innerHTML) && !m1.classList.contains("is-hydra-only"), m1.innerHTML);
+			check("키메라: 뒤 글자 줄 끝 줄바꿈은 남음", m1.querySelectorAll("br").length === 1, m1.innerHTML);
+			check("키메라: 한 줄 안 글자 사이 사진 한 장", m2.querySelector(".hydra")?.getAttribute("data-count") === "1" && /앞[\s\S]*hydra[\s\S]*뒤/.test(m2.innerHTML), m2.innerHTML);
+		}
 		{
 			// 말풍선 자신에 붙은 길게 누르기 메뉴(키메라)는 받고, 그 위로는 안 나감. 글 속 링크는 click으로 열리니 click은 나감
 			const got: string[] = [];

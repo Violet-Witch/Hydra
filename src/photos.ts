@@ -178,6 +178,46 @@ export function photoRuns(lines: Token[][]): Run[] {
 	return out.filter((r) => r.count >= 2);
 }
 
+/** 사진 덩어리: start줄 first번째 조각부터 end줄 last번째 조각까지. 글자 섞인 줄도 사진 부분만 */
+export interface Group {
+	start: number;
+	first: number;
+	end: number;
+	last: number;
+	count: number;
+}
+
+/**
+ * 이어진 사진 덩어리 (1.2.0). 사진 사이에 빈칸과 줄바꿈만 있으면 한 덩어리이고, 글자나 빈 줄이 끼면 끊김.
+ * 글자와 같은 줄에 쓴 사진도 그 부분만 덩어리가 됨 (글자 → 사진 덩어리 → 글자 차례로). 사진이 min장 이상인 것만
+ */
+export function photoGroups(lines: Token[][], min = 2): Group[] {
+	const out: Group[] = [];
+	let cur: Group | null = null;
+	const close = () => {
+		if (cur && cur.count >= min) out.push(cur);
+		cur = null;
+	};
+	lines.forEach((line, li) => {
+		if (!line.some((t) => t !== "space")) {
+			close();
+			return;
+		}
+		line.forEach((t, ti) => {
+			if (t === "text") close();
+			else if (t === "photo") {
+				if (cur) {
+					cur.end = li;
+					cur.last = ti;
+					cur.count++;
+				} else cur = { start: li, first: ti, end: li, last: ti, count: 1 };
+			}
+		});
+	});
+	close();
+	return out;
+}
+
 // ── 콜라주 ────────────────────────────────────────────────
 
 /** 보일 칸 수 → 줄마다 칸 수 (카톡처럼 두세 칸씩) */

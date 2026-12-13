@@ -163,7 +163,8 @@ export function guard(target: HTMLElement, types: string[]) {
 
 /** touch: 손가락 누름도 멈출지. 키메라 말풍선은 길게 눌러 여는 메뉴가 말풍선에 붙어 있어 말풍선 쪽에서 멈춤 */
 export function renderPhotos(photos: Photo[], view: View, max: number, open: (i: number) => void, touch = true): HTMLElement {
-	const root = view === "single" ? renderSingle(photos, open) : renderCollage(photos, max, open);
+	// 한 장이면 넘길 것이 없으니 숫자·화살표 없이
+	const root = view === "single" && photos.length > 1 ? renderSingle(photos, open) : renderCollage(photos, max, open);
 	root.setAttribute("data-count", String(photos.length));
 	// 노트 안 링크처럼 눌려서 다른 곳이 열리거나, 두 번 눌러 편집 화면으로 넘어가지 않게
 	guard(root, touch ? [...PRESS, ...TOUCH] : PRESS);

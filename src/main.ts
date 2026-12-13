@@ -5,7 +5,7 @@ import { Photo, TOUCH, Viewer, guard, renderPhotos } from "./carousel";
 import { GUIDE_NAME, guideText } from "./guide";
 import { PhotoPickModal, photoLine, pickPhotoFiles } from "./pick";
 import {
-	ALIGNS, COLLAGE_MAX, PHOTO_EXT, WIDTHS, cleanFolder, explorerHideCss, imageExtOf, insertPrefix, safeName, Settings, TARGETS, Target, Token, VIEWS, View, inScope, linkPath, loadSettings, photoName, photoRuns, scopeSummary, toggleScope, renameInScope, dropFromScope,
+	ALIGNS, COLLAGE_MAX, PHOTO_EXT, WIDTHS, cleanFolder, explorerHideCss, imageExtOf, insertPrefix, safeName, Settings, TARGETS, Target, Token, VIEWS, View, inScope, linkPath, loadSettings, photoGroups, photoName, scopeSummary, toggleScope, renameInScope, dropFromScope,
 } from "./photos";
 
 // 리본 아이콘: 몸통 하나에 목 셋, 머리 셋 (24칸 그림을 100칸으로 키움)
@@ -332,7 +332,7 @@ export default class Hydra extends Plugin {
 		box.classList.add("has-hydra");
 	}
 
-	/** 키메라 말풍선 안에서 사진만 있는 줄이 이어지면 묶음 */
+	/** 키메라 말풍선 안의 사진: 이어진 사진은 한 묶음, 한 장도 말풍선 폭에 맞춰 (글자와 같은 줄이어도) */
 	chimaeraBubble(bubble: HTMLElement) {
 		bubble.setAttribute(DONE, "");
 		const lines = bubbleLines(bubble);
@@ -346,7 +346,7 @@ export default class Hydra extends Plugin {
 		bubble.closest(".chimaera-msg")?.classList.add("has-hydra");
 	}
 
-	/** 일반 노트: 적용할 곳 안 노트의 문단에서 사진만 있는 줄이 이어지면 묶음 */
+	/** 일반 노트: 적용할 곳 안 노트의 문단에서 사진이 이어지면 묶음 */
 	fileSection(el: HTMLElement, ctx: MarkdownPostProcessorContext) {
 		const t = this.settings.targets.files;
 		if (!t.on || !inScope(this.settings.fileScope, ctx.sourcePath)) return;
@@ -361,24 +361,40 @@ export default class Hydra extends Plugin {
 		}
 	}
 
-	/** 줄 목록에서 사진만 있는 줄이 이어진 곳(두 장 이상)을 화면 하나로 바꿈. 바꾼 곳 수 */
+	/**
+	 * 줄 목록에서 이어진 사진(일반 노트는 두 장 이상, 키메라 말풍선은 한 장부터)을 화면 하나로 바꿈. 바꾼 곳 수.
+	 * 글자와 같은 줄에 쓴 사진은 그 사진 부분만 바꿔서 글자 → 사진 → 글자 차례가 그대로 남음 (1.2.0)
+	 */
 	replaceRuns(lines: Line[], sourcePath: string, target: Target): number {
-		const runs = photoRuns(lines.map((l) => l.nodes.map(tokenOf)));
+		const toks = lines.map((l) => l.nodes.map(tokenOf));
+		const groups = photoGroups(toks, target === "chimaera" ? 1 : 2);
+		const whole = (i: number) => !toks[i].includes("text");
 		// 뒤에서부터 바꿔야 앞 줄 번호가 안 흔들림
-		for (const r of [...runs].reverse()) {
+		for (const g of [...groups].reverse()) {
+			const span = (i: number): Node[] => {
+				const lo = i === g.start ? g.first : 0;
+				const hi = i === g.end ? g.last : lines[i].nodes.length - 1;
+				return lines[i].nodes.slice(lo, hi + 1);
+			};
 			const photos: Photo[] = [];
-			for (let i = r.start; i <= r.end; i++) for (const n of lines[i].nodes) if (isPhotoNode(n)) photos.push(this.photoOf(n as HTMLElement, sourcePath));
-			const first = lines[r.start].own[0];
-			if (!first?.parentNode) continue;
-			first.parentNode.insertBefore(this.render(photos, target), first);
-			for (let i = r.start; i <= r.end; i++) {
-				for (const n of lines[i].own) remove(n);
-				remove(lines[i].br);
+			for (let i = g.start; i <= g.end; i++) for (const n of span(i)) if (isPhotoNode(n)) photos.push(this.photoOf(n as HTMLElement, sourcePath));
+			const anchor = whole(g.start) ? lines[g.start].own[0] : lines[g.start].nodes[g.first];
+			if (!anchor?.parentNode) continue;
+			anchor.parentNode.insertBefore(this.render(photos, target), anchor);
+			for (let i = g.start; i <= g.end; i++) {
+				if (whole(i)) {
+					for (const n of lines[i].own) remove(n);
+					remove(lines[i].br);
+					continue;
+				}
+				for (const n of span(i)) remove(n);
+				// 사진이 다음 줄로 이어지면 이 줄 끝 줄바꿈도 필요 없음. 사진 뒤에 글자가 남은 줄은 그대로
+				if (i < g.end) remove(lines[i].br);
 			}
 			// 사진 화면은 한 덩어리라 바로 앞 줄바꿈도 필요 없음
-			if (r.start > 0) remove(lines[r.start - 1].br);
+			if (whole(g.start) && g.start > 0) remove(lines[g.start - 1].br);
 		}
-		return runs.length;
+		return groups.length;
 	}
 
 	/** 사진 노드 → 그림 주소와 이름 */
