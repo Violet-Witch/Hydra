@@ -147,11 +147,26 @@ export function renderSingle(photos: Photo[], open: (i: number) => void): HTMLEl
 	return root;
 }
 
-export function renderPhotos(photos: Photo[], view: View, max: number, open: (i: number) => void): HTMLElement {
+/** 누름이 바깥(노트 화면·편집기)으로 나가지 않게 멈출 것들. 사진을 누르거나 두 번 눌러도 편집 화면으로 넘어가지 않게 */
+export const PRESS = ["click", "dblclick", "auxclick", "mousedown", "mouseup", "pointerdown", "pointerup"];
+export const TOUCH = ["touchstart", "touchend"];
+
+/** target 안에서 일어난 그 누름들을 target에서 멈춤. 안쪽(사진·화살표)과 target 자신에 붙은 것은 그대로 받음 */
+export function guard(target: HTMLElement, types: string[]) {
+	for (const t of types) {
+		target.addEventListener(t, (e) => {
+			e.stopPropagation();
+			if (t === "dblclick") e.preventDefault();
+		}, t.startsWith("touch") ? { passive: true } : undefined);
+	}
+}
+
+/** touch: 손가락 누름도 멈출지. 키메라 말풍선은 길게 눌러 여는 메뉴가 말풍선에 붙어 있어 말풍선 쪽에서 멈춤 */
+export function renderPhotos(photos: Photo[], view: View, max: number, open: (i: number) => void, touch = true): HTMLElement {
 	const root = view === "single" ? renderSingle(photos, open) : renderCollage(photos, max, open);
 	root.setAttribute("data-count", String(photos.length));
-	// 노트 안 링크처럼 눌려서 다른 곳이 열리지 않게
-	root.addEventListener("click", (e) => e.stopPropagation());
+	// 노트 안 링크처럼 눌려서 다른 곳이 열리거나, 두 번 눌러 편집 화면으로 넘어가지 않게
+	guard(root, touch ? [...PRESS, ...TOUCH] : PRESS);
 	return root;
 }
 

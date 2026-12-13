@@ -1,7 +1,7 @@
 import {
 	App, MarkdownPostProcessorContext, MarkdownView, Modal, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TFolder, addIcon, getLinkpath, normalizePath,
 } from "obsidian";
-import { Photo, Viewer, renderPhotos } from "./carousel";
+import { Photo, TOUCH, Viewer, guard, renderPhotos } from "./carousel";
 import { GUIDE_NAME, guideText } from "./guide";
 import {
 	ALIGNS, COLLAGE_MAX, PHOTO_EXT, WIDTHS, Settings, TARGETS, Target, Token, VIEWS, View, inScope, linkPath, loadSettings, photoName, photoRuns, scopeSummary, toggleScope, renameInScope, dropFromScope,
@@ -204,6 +204,9 @@ export default class Hydra extends Plugin {
 		// 사진만 남은 말풍선은 말풍선 바탕 없이 (카톡처럼)
 		const rest = Array.from(bubble.childNodes).filter((n) => !(isEl(n) && (n.classList.contains("hydra") || n.tagName === "BR")));
 		if (rest.every((n) => tokenOf(n) === "space")) bubble.classList.add("is-hydra-only");
+		// 말풍선 손가락 누름은 키메라의 길게 누르기 메뉴가 받은 다음 여기서 멈춤 (두 번 눌러 편집 화면으로 안 넘어가게).
+		// 글 속 링크는 click으로 열리므로 click은 그대로 둠
+		guard(bubble, ["dblclick", ...TOUCH]);
 		bubble.closest(".chimaera-msg")?.classList.add("has-hydra");
 	}
 
@@ -267,7 +270,7 @@ export default class Hydra extends Plugin {
 
 	render(photos: Photo[], target: Target): HTMLElement {
 		const view = this.settings.targets[target].view;
-		const box = renderPhotos(photos, view, this.settings.collageMax, (i) => new Viewer(this.app, photos, i).open());
+		const box = renderPhotos(photos, view, this.settings.collageMax, (i) => new Viewer(this.app, photos, i).open(), target !== "chimaera");
 		box.classList.add(`is-${target}`);
 		if (target === "files") {
 			box.setAttribute("data-align", this.settings.align);

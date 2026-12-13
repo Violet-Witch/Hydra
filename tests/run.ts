@@ -121,6 +121,25 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		check("보기 방식대로", r.classList.contains("hydra-single") && r.getAttribute("data-count") === "3");
 	}
 
+	console.log("두 번 눌러도 편집 화면으로 안 넘어감");
+	{
+		const seen: string[] = [];
+		const wrap = page.document.createElement("div");
+		for (const t of ["click", "dblclick", "mousedown", "pointerdown", "pointerup", "touchstart", "touchend"]) wrap.addEventListener(t, () => seen.push(t));
+		const fire = (e: any, t: string) => e.dispatchEvent(new (page.window as any).Event(t, { bubbles: true, cancelable: true }));
+		let opens = 0;
+		const r = C.renderPhotos(pics(3), "collage", 4, () => opens++);
+		wrap.appendChild(r);
+		const cell = r.querySelector(".hydra-cell");
+		for (const t of ["mousedown", "pointerdown", "pointerup", "click", "dblclick", "touchstart", "touchend"]) fire(cell, t);
+		check("사진 상자 밖으로 누름이 안 나감", seen.length === 0, seen);
+		const k = C.renderPhotos(pics(3), "collage", 4, () => {}, false);
+		wrap.appendChild(k);
+		fire(k.querySelector(".hydra-cell"), "touchstart");
+		fire(k.querySelector(".hydra-cell"), "dblclick");
+		check("키메라용은 손가락 누름을 말풍선까지 보냄", JSON.stringify(seen) === '["touchstart"]', seen);
+	}
+
 	console.log("크게 보는 창");
 	{
 		const v: any = new C.Viewer({}, pics(3), 1);
@@ -296,6 +315,17 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		check("한 장짜리는 그대로", !b3.querySelector(".hydra"));
 		check("설정 예시는 그대로", !ex.querySelector(".hydra"));
 		check("키메라 표시", b1.querySelector(".hydra")?.classList.contains("is-chimaera"));
+		{
+			// 말풍선 자신에 붙은 길게 누르기 메뉴(키메라)는 받고, 그 위로는 안 나감. 글 속 링크는 click으로 열리니 click은 나감
+			const got: string[] = [];
+			b1.addEventListener("touchstart", () => got.push("bubble"));
+			for (const t of ["touchstart", "dblclick", "click"]) root.addEventListener(t, () => got.push(t));
+			const fire = (e: any, t: string) => e.dispatchEvent(new (page.window as any).Event(t, { bubbles: true, cancelable: true }));
+			fire(b1.querySelector(".hydra-cell"), "touchstart");
+			fire(b2.firstChild, "dblclick");
+			fire(b2.firstChild, "click");
+			check("말풍선: 메뉴는 받고 두 번 누름은 안 나감", JSON.stringify(got) === '["bubble","click"]', got);
+		}
 		// 사진만 든 말풍선 바탕 지우기가 키메라의 내 말풍선 색(.chimaera-msg.is-mine .chimaera-bubble, 클래스 3개)보다 앞서는지
 		const css: string = require("fs").readFileSync(require("path").join(__dirname, "..", "styles.css"), "utf8");
 		const rule = /([^{}]*\.is-hydra-only)\s*\{[^}]*background:\s*transparent/.exec(css);
