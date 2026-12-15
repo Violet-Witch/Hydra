@@ -1,9 +1,0 @@
-{
-  "id": "hydra",
-  "name": "Hydra",
-  "version": "1.0.0",
-  "minAppVersion": "1.4.0",
-  "description": "이어 쓴 사진을 콜라주와 넘겨 보기로 바꿉니다. 키메라 카톡 노트, 미믹 블록, 고른 폴더의 노트에 적용됩니다.",
-  "author": "Violet-Witch",
-  "isDesktopOnly": false
-}
