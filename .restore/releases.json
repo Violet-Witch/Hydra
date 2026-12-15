@@ -1,0 +1,58 @@
+[
+ {
+  "tag": "1.0.0",
+  "sha": "ab6c6fceb4846e8f3951645f950755e013f29345",
+  "name": "1.0.0",
+  "body": "**Full Changelog**: https://github.com/Violet-Witch/Hydra/commits/1.0.0",
+  "latest": false
+ },
+ {
+  "tag": "1.1.0",
+  "sha": "5293353d233e8224d4999cd8d24d173c3b44a0d6",
+  "name": "1.1.0",
+  "body": "**Full Changelog**: https://github.com/Violet-Witch/Hydra/compare/1.0.0...1.1.0",
+  "latest": false
+ },
+ {
+  "tag": "1.1.1",
+  "sha": "5266c5a130c4d2892132520dfb7ed0b75b8bebc2",
+  "name": "1.1.1",
+  "body": "**Full Changelog**: https://github.com/Violet-Witch/Hydra/compare/1.1.0...1.1.1",
+  "latest": false
+ },
+ {
+  "tag": "1.1.2",
+  "sha": "e74fa737a05a8f2d530c17de3cfc36693d036955",
+  "name": "1.1.2",
+  "body": "**Full Changelog**: https://github.com/Violet-Witch/Hydra/compare/1.1.1...1.1.2",
+  "latest": false
+ },
+ {
+  "tag": "1.1.3",
+  "sha": "fe4c512e6db73765fd16f652903136939f431397",
+  "name": "1.1.3",
+  "body": "**Full Changelog**: https://github.com/Violet-Witch/Hydra/compare/1.1.2...1.1.3",
+  "latest": false
+ },
+ {
+  "tag": "1.2.0",
+  "sha": "01b9bf77d96804943d64e10bf3d15fd92b74c212",
+  "name": "1.2.0",
+  "body": "**Full Changelog**: https://github.com/Violet-Witch/Hydra/compare/1.1.3...1.2.0",
+  "latest": false
+ },
+ {
+  "tag": "1.2.1",
+  "sha": "7f268e34ba5543d9723cbdf1031aada95808dd54",
+  "name": "1.2.1",
+  "body": "**Full Changelog**: https://github.com/Violet-Witch/Hydra/compare/1.2.0...1.2.1",
+  "latest": false
+ },
+ {
+  "tag": "1.2.2",
+  "sha": "64a5c6330216780e80056c60c4dce296d2e84378",
+  "name": "1.2.2",
+  "body": "**Full Changelog**: https://github.com/Violet-Witch/Hydra/compare/1.2.1...1.2.2",
+  "latest": true
+ }
+]
