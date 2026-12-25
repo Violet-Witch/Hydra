@@ -387,25 +387,47 @@ const NOT_PARA = /^(?: {0,3}(?:#{1,6}\s|>|\||[-*+]\s|\d+[.)]\s)|\t| {4})/;
  * 앞머리(---)·코드 블록(``` ~~~)·문단이 아닌 줄은 건너뜀
  */
 export function textGroups(text: string, min = 2): TextGroup[] {
-	const lines = text.split("\n");
-	const toks: TextTok[][] = [];
-	const starts: number[] = [];
-	let off = 0;
+	const out: TextGroup[] = [];
+	// 사진 링크가 없는 줄은 어차피 덩어리를 끊으므로, 링크가 있는 줄만 골라 붙어 있는 줄끼리 봄 (긴 노트에서도 빠르게)
+	let lines: string[] = [];
+	let starts: number[] = [];
+	let next = -1; // 모으던 줄 바로 다음 줄의 시작 위치
+	const flush = () => {
+		if (lines.length) out.push(...groupLines(lines, starts, min));
+		lines = [];
+		starts = [];
+	};
 	let fence = "";
-	let front = lines[0] === "---";
-	lines.forEach((line, i) => {
-		starts.push(off);
-		let row: TextTok[] = [];
+	const mark = /!\[|`{3}|~{3}/g;
+	if (/^---(?:\n|$)/.test(text)) {
+		const end = /\n(?:---|\.\.\.)[^\S\n]*(?=\n|$)/.exec(text);
+		if (!end) return out;
+		mark.lastIndex = end.index + end[0].length;
+	}
+	for (let m = mark.exec(text); m; m = mark.exec(text)) {
+		const from = text.lastIndexOf("\n", m.index) + 1;
+		const nl = text.indexOf("\n", m.index);
+		const to = nl < 0 ? text.length : nl;
+		const line = text.slice(from, to);
+		mark.lastIndex = to;
 		const fm = /^ {0,3}(`{3,}|~{3,})/.exec(line);
-		if (front) {
-			if (i > 0 && /^(---|\.\.\.)\s*$/.test(line)) front = false;
-		} else if (fence) {
+		if (fence) {
 			if (fm && fm[1][0] === fence[0] && fm[1].length >= fence.length && !line.trim().slice(fm[1].length).trim()) fence = "";
 		} else if (fm) fence = fm[1];
-		else if (!NOT_PARA.test(line)) row = lineTokens(line, off);
-		toks.push(row);
-		off += line.length + 1;
-	});
+		else if (line.includes("![") && !NOT_PARA.test(line)) {
+			if (from !== next) flush();
+			lines.push(line);
+			starts.push(from);
+			next = to + 1;
+		}
+	}
+	flush();
+	return out;
+}
+
+/** 붙어 있는 줄들에서 사진 덩어리 찾기 (starts: 줄마다 글 전체에서의 시작 위치) */
+function groupLines(lines: string[], starts: number[], min: number): TextGroup[] {
+	const toks = lines.map((line, i) => lineTokens(line, starts[i]));
 	const groups = photoGroups(toks.map((r) => r.map((t) => t.type)), min);
 	return groups.map((g) => {
 		const links: string[] = [];

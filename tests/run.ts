@@ -535,6 +535,9 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		check("코드 블록 뒤는 다시 찾음", tg("~~~\nx\n~~~\n" + `${a} ${b}`).length === 1);
 		check("앞머리 안은 안 바꿈", tg(`---\nx: ${a} ${b}\n---\n${a}`).length === 0);
 		check("글 속 코드는 사진 아님", tg("`![[a.png]]` `![[b.png]]`").length === 0);
+		r = tg(`글 ~~~\n${a}\n글\n\n${b}\n${c}\n\n글`);
+		check("긴 글 속에서도 자리가 맞음", r.length === 1 && r[0].s === `${b}\n${c}`, r);
+		check("안 닫힌 앞머리·코드 블록은 끝까지 안 바꿈", tg(`---\n${a} ${b}`).length === 0 && tg(`\`\`\`\n${a}\n~~~\n${b} ${c}`).length === 0);
 		check("인용·목록·제목 줄은 안 바꿈", tg(`> ${a} ${b}\n- ${a} ${b}\n# ${a} ${b}`).length === 0);
 
 		const { EditorState, EditorSelection } = await import("@codemirror/state");
@@ -587,6 +590,30 @@ proto.toggleClass = function (c: string, on: boolean) { this.classList.toggle(c,
 		pl.settings.targets.files.on = true;
 		st = st.update({ changes: { from: 0, insert: "x" } }).state;
 		check("글을 고치면 다시 찾음", decos(st).length === 1);
+		{
+			// 커서만 옮기면 글을 다시 훑지 않음
+			const far = "글\n글 둘\n\n" + doc;
+			let s2 = mk(far, "노트.md");
+			const set = () => s2.facet(EditorView.decorations)[0];
+			const first = set();
+			const proto: any = Object.getPrototypeOf(s2.doc);
+			const orig = proto.toString;
+			let reads = 0;
+			proto.toString = function () { reads++; return orig.call(this); };
+			try {
+				s2 = s2.update({ selection: EditorSelection.cursor(4) }).state;
+				check("사진 밖에서 커서만 옮기면 다시 안 찾고 그린 것도 그대로", reads === 0 && set() === first, reads);
+				s2 = s2.update({ selection: EditorSelection.cursor(far.length) }).state;
+				check("사진 줄에 들어가면 다시 안 찾고도 글로 보임", reads === 0 && decos(s2).length === 0, reads);
+				s2 = s2.update({ selection: EditorSelection.cursor(0) }).state;
+				check("나오면 다시 사진 화면", reads === 0 && decos(s2).length === 1, reads);
+				s2 = s2.update({ changes: { from: 0, insert: "앞줄\n" } }).state;
+				const d2 = decos(s2);
+				check("앞에 글을 넣으면 자리가 따라감", reads > 0 && d2.length === 1 && orig.call(s2.doc).slice(d2[0].from, d2[0].to) === `${a}\n${b}`, d2.map((d) => [d.from, d.to]));
+			} finally {
+				proto.toString = orig;
+			}
+		}
 	}
 
 	console.log(failed ? `\n${failed}개 실패` : "\n전부 통과");
